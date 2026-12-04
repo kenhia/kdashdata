@@ -2085,7 +2085,34 @@ activity set above, and the writer.
   hook, so the installer has to compose two owners' entries and seed trust for
   both, and cleo's copy is edited and re-approved by hand. Those are ksitrep
   and k-homelab slices, not this repo's.
-- The writer is not yet built; the registry says so and names it.
+- The writer was not yet built when this was decided; sprint 032 updated
+  the registry to name it as built (below).
+
+### Amended, sprint 032 — `blocked` measured, the writer built
+
+Proposal korg:5166.
+kdeskdash sprint 051 (korg:5158) built the `hook` mode, shipped in kdeskdash
+publisher 2.8.0, and probed it with a local stub model provider. The probe
+saw `PermissionRequest` fire on codex-cli 0.173.0 in the interactive TUI with
+`-a on-request`: after `PreToolUse`, before the approval prompt, with the
+turn held there. That is the condition this decision set for writing
+`blocked`, so the writer now writes it.
+
+- **One refinement to the activity rule above.** The `PostToolUse` of the
+  approved command writes `working` again. It is the one tool event that
+  changes `status`; without it `blocked` would stick for the rest of the
+  turn. Every other `PreToolUse`/`PostToolUse` still only refreshes `ts`. The
+  overseer accepted this on review (korg:5158 comment 5304), and Ken was told.
+- **A denial fires nothing** until `SessionEnd`, so a refused session reads
+  `blocked` until its next prompt and ages on the reader's ladder. `codex
+  exec` never requests approval and never writes `blocked`.
+- **A subagent shares its parent's `session_id`.** Its payloads carry
+  `agent_id` / `agent_transcript_path`, which is what the root-turn filter
+  drops; without the filter a worker would overwrite its parent's record.
+- The writer is published, and **installed on no host yet**: the
+  `hooks.json` installer (ksitrep, korg:5159) and the host installs come next.
+  The schema's `status` description and the registry carry the detail. No
+  field, enum or bound changed, so the schema stays v1.
 
 ## Open questions
 
