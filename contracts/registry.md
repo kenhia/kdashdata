@@ -1019,6 +1019,7 @@ retired a *feed* from that instance, not the instance.
 | Key | Shape | Schema | Writer |
 |---|---|---|---|
 | `codex:limits` | HASH, no TTL | [limits](schemas/codex-limits.schema.json) — **v1** | kdeskdash `publisher/codex-pub.sh poll` (korg:4939; live on central since 2026-11-25) |
+| `codex:session:{host}:{sid}` | HASH, TTL 7200 s | [session](schemas/codex-session.schema.json) — **draft** (sprint 031) | **writer not yet chosen** (korg:5058); field-for-field `claude:session`'s shape (CD-34); `{sid}` is Codex's UUIDv7 `session_id`; SessionEnd DELs the key |
 
 Use `KDASH_CENTRAL_REDIS`, alongside `claude:limits`. The decoded hash has
 five-hour and seven-day utilization and reset fields, assigned by
@@ -1033,6 +1034,47 @@ list into `kdash_codex_limits_t`, rejecting the record whole unless every
 required field is well-formed, and `kdash_codex_limits_stale()` judges it on
 `updated_at` and `expected_refresh_s` (`kdash_cadence_stale()`). The first
 consumer is kpidash's usage card (korg:4950).
+
+### `codex:session` — one live Codex session (sprint 031, CD-34)
+
+**Draft: the contract is written, the writer is not chosen.** Nothing
+publishes this key yet; it lands so kctrldeck's queue (WI 5055) and the writer
+can be built against one shape. Same instance as the other session families
+(`rpi53:6379`); a writer reaches it through `KDASH_CLAUDE_REDIS`, as
+`ghcp-pub.sh` does, so a reader takes all three session families in one pass
+on one handle.
+
+**The field set is `claude:session`'s** — CD-21 applied a second time, for
+the reason it was applied to Copilot: every consumer's ladder then applies
+unchanged. What Codex can fill, measured on codex-cli 0.173.0 (sprint 031, a
+scratch `CODEX_HOME` with every declared hook event wired to a dump) and
+0.171.0 (ksitrep sprint 007):
+
+| field | Codex source | |
+|---|---|---|
+| `status` `working` | `UserPromptSubmit`; `PreToolUse`/`PostToolUse` refresh `ts` | measured |
+| `status` `awaiting` | `Stop` (root turns only); `SessionStart` before any prompt | measured |
+| `status` `blocked` | `PermissionRequest` — declared by 0.173.0, **unobserved** | not written until a live probe sees it |
+| `ts` | the publisher's clock — no payload carries a timestamp | measured |
+| `started_ts` | the UUIDv7 `session_id`'s millisecond prefix ÷ 1000 | measured: equals the rollout's creation second |
+| `model` | payload `model` on SessionStart / UserPromptSubmit, verbatim | measured (`gpt-6.2-sol`) |
+| `title` | **none** — no payload carries one; the view falls back to `project` | measured absent |
+| `host`, `project`, `cwd` | the publisher's hostname; payload `cwd` and its basename | measured |
+
+**Codex is the first session family that can say `awaiting` without the
+reader guessing.** Copilot has no turn-end event, so a waiting Copilot
+session reads `working` until the ladder ages it. Codex's `Stop` closes that
+gap, which is the main thing a reader of this family gets that `ghcp:session`
+cannot give it.
+
+**Subagent turns are not the session.** A payload with `agent_id` or
+`agent_transcript_path`, or whose `root_turn_id` differs from its `turn_id`,
+belongs to a spawned worker; its `Stop` must not flip the parent to
+`awaiting`. ksitrep's Codex hook already filters exactly this.
+
+**Readers**: kctrldeck's attention queue (WI 5055). No C reader ships with
+the draft; libkdash's `claude:session` parser would read it unchanged when one
+is wanted.
 
 ## Family: kvscf (live, two homes — dev pair on central, work pair with its pair)
 

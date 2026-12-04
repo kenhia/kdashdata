@@ -223,6 +223,10 @@ Sprint 030 (korg:4950, program korg:4951) gave libkdash the readers for both:
 `kdash_parse_codex_limits()` and `kdash_codex_limits_stale()`, and
 `provider` on `kdash_agent_bar_t`, for kpidash's usage card and Agents
 Timeline marker.
+Sprint 031 (korg:5058, in progress) drafts `codex:session:{host}:{sid}`:
+`claude:session`'s field set again (CD-34, CD-21 applied a second time), with
+`awaiting` observable from Codex's `Stop` hook and `blocked` held back until
+`PermissionRequest` is seen live. The writer is not yet chosen.
 See `docs/architecture.md` (decisions
 CD-1…CD-33, open questions OQ-n), `contracts/rules.md`,
 `contracts/registry.md`, `include/kdash/kdash.h` for the consumer API, and

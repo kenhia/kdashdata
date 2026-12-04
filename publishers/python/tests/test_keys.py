@@ -40,6 +40,8 @@ class GovernedKeys(unittest.TestCase):
             "claude:session:kai:abc-123",
             "claude:limits",
             "codex:limits",
+            # A Codex session id is a UUIDv7 (CD-34).
+            "codex:session:kai:01a23ed4-f81e-72f2-a02c-fe0b29099d21",
             # The key sprint 012 legalised and this side refused (WI 2781).
             "ghcp:session:kai:abc-123",
             "kvscf:instances:cleo",

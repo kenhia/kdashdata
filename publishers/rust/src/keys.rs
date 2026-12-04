@@ -25,7 +25,7 @@ pub const KEY_MAX: usize = 512;
 /// `kdash` is the namespace for new shared feeds; `kpidash`, `claude` and
 /// `kvscf` are grandfathered families (CD-3); `ghcp` sits outside `kdash:` by
 /// a named exception (CD-21) and mirrors `claude:session` field-for-field;
-/// `codex` is the usage limits exception (CD-33).
+/// `codex` is the Codex exception — limits (CD-33) and sessions (CD-34).
 /// `kdeskdash` is dashboard-local state, listed for visibility and not
 /// schema-governed. `kstudiodash` was the second dashboard-local namespace
 /// until kstudio left the homelab (2026-10-20); it is retired in the registry
@@ -280,6 +280,8 @@ mod tests {
         assert!(check_key("claude:session:kai:abc-123").is_ok());
         assert!(check_key("claude:limits").is_ok());
         assert!(check_key("codex:limits").is_ok());
+        // A Codex session id is a UUIDv7 (CD-34).
+        assert!(check_key("codex:session:kai:01a23ed4-f81e-72f2-a02c-fe0b29099d21").is_ok());
         // The key sprint 012 legalised and this side refused (WI 2781).
         assert!(check_key("ghcp:session:kai:abc-123").is_ok());
         assert!(check_key("kvscf:instances:cleo").is_ok());
