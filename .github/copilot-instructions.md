@@ -227,7 +227,13 @@ Sprint 031 (korg:5058) contracted `codex:session:{host}:{sid}` v1:
 `claude:session`'s field set again (CD-34, CD-21 applied a second time), with
 `awaiting` observable from Codex's `Stop` hook and `blocked` held back until
 `PermissionRequest` is seen live. Ken chose the writer, kdeskdash's
-`codex-pub.sh hook`, which is not yet built.
+`codex-pub.sh hook`.
+Sprint 032 (korg:5166) brought CD-34 up to the built writer, code-free:
+kdeskdash 051 saw `PermissionRequest` fire live, so `blocked` is now written,
+and the approved command's `PostToolUse` writes `working` again, the one tool
+event that changes `status`. The registry names the writer as live since
+kdeskdash publisher 2.8.0, installed on no host yet, and records that a
+subagent shares its parent's `session_id`.
 See `docs/architecture.md` (decisions
 CD-1…CD-34, open questions OQ-n), `contracts/rules.md`,
 `contracts/registry.md`, `include/kdash/kdash.h` for the consumer API, and

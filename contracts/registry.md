@@ -1019,7 +1019,7 @@ retired a *feed* from that instance, not the instance.
 | Key | Shape | Schema | Writer |
 |---|---|---|---|
 | `codex:limits` | HASH, no TTL | [limits](schemas/codex-limits.schema.json) — **v1** | kdeskdash `publisher/codex-pub.sh poll` (korg:4939; live on central since 2026-11-25) |
-| `codex:session:{host}:{sid}` | HASH, TTL 7200 s | [session](schemas/codex-session.schema.json) — **v1** (sprint 031) | kdeskdash `publisher/codex-pub.sh hook` (not yet built); field-for-field `claude:session`'s shape (CD-34); `{sid}` is Codex's UUIDv7 `session_id`; SessionEnd DELs the key |
+| `codex:session:{host}:{sid}` | HASH, TTL 7200 s | [session](schemas/codex-session.schema.json) — **v1** (sprint 031) | kdeskdash `publisher/codex-pub.sh hook`, since kdeskdash publisher 2.8.0 (installed on no host yet); field-for-field `claude:session`'s shape (CD-34); `{sid}` is Codex's UUIDv7 `session_id`; SessionEnd DELs the key |
 
 Use `KDASH_CENTRAL_REDIS`, alongside `claude:limits`. The decoded hash has
 five-hour and seven-day utilization and reset fields, assigned by
@@ -1037,13 +1037,15 @@ consumer is kpidash's usage card (korg:4950).
 
 ### `codex:session` — one live Codex session (sprint 031, CD-34)
 
-**Contracted; the writer is not yet built.** Ken settled the shape and the
-writer on 2026-12-03 (korg:5058 comment 5292, "Take both"). **Writer**:
-kdeskdash `publisher/codex-pub.sh hook` (not yet built), a hook mode beside
-the script's `poll` mode, mirroring `claude-pub.sh`'s hook mode and
-`ghcp-pub.sh`, declared in `~/.codex/hooks.json` on every Codex host (kai,
-kubs0, cleo). Nothing publishes this key yet; kctrldeck's queue (WI 5055) and
-the writer build against this shape. Same instance as the other session families
+**Contracted; the writer is built and published, and installed on no host
+yet.** Ken settled the shape and the writer on 2026-12-03 (korg:5058 comment
+5292, "Take both"). **Writer**: kdeskdash `publisher/codex-pub.sh hook`,
+since kdeskdash publisher 2.8.0 (kdeskdash sprint 051, korg:5158), a hook mode
+beside the script's `poll` mode, mirroring `claude-pub.sh`'s hook mode and
+`ghcp-pub.sh`, to be declared in `~/.codex/hooks.json` on every Codex host
+(kai, kubs0, cleo). Until those installs land (ksitrep's installer, korg:5159,
+then the host installs), nothing publishes this key in normal use;
+kctrldeck's queue (WI 5055) builds against this shape. Same instance as the other session families
 (`rpi53:6379`); a writer reaches it through `KDASH_CLAUDE_REDIS`, as
 `ghcp-pub.sh` does, so a reader takes all three session families in one pass
 on one handle.
@@ -1058,7 +1060,7 @@ scratch `CODEX_HOME` with every declared hook event wired to a dump) and
 |---|---|---|
 | `status` `working` | `UserPromptSubmit`; `PreToolUse`/`PostToolUse` refresh `ts` | measured |
 | `status` `awaiting` | `Stop` (root turns only); `SessionStart` before any prompt | measured |
-| `status` `blocked` | `PermissionRequest` — declared by 0.173.0, **unobserved** | not written until a live probe sees it |
+| `status` `blocked` | `PermissionRequest`, after `PreToolUse` and before the approval prompt; the approved command's `PostToolUse` writes `working` again; a denial fires nothing, so the record reads `blocked` until the next prompt | measured live, kdeskdash sprint 051 (TUI, `-a on-request`); `codex exec` never raises it |
 | `ts` | the publisher's clock — no payload carries a timestamp | measured |
 | `started_ts` | the UUIDv7 `session_id`'s millisecond prefix ÷ 1000 | measured: equals the rollout's creation second |
 | `model` | payload `model` on SessionStart / UserPromptSubmit, verbatim | measured (`gpt-6.2-sol`) |
@@ -1074,7 +1076,11 @@ cannot give it.
 **Subagent turns are not the session.** A payload with `agent_id` or
 `agent_transcript_path`, or whose `root_turn_id` differs from its `turn_id`,
 belongs to a spawned worker; its `Stop` must not flip the parent to
-`awaiting`. ksitrep's Codex hook already filters exactly this.
+`awaiting`. ksitrep's Codex hook already filters exactly this. **A subagent
+shares its parent's `session_id`** (measured, kdeskdash sprint 051): its own
+`UserPromptSubmit` carries `agent_id`, and its end arrives as `SubagentStop`
+with `agent_transcript_path`. So the filter is what stops a worker
+overwriting its parent's record — both write the same key.
 
 **Readers**: kctrldeck's attention queue (WI 5055). No C reader ships with
 the contract; libkdash's `claude:session` parser would read it unchanged when one
