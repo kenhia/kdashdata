@@ -1,0 +1,108 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/kenhia/kdashdata/contracts/schemas/codex-session.schema.json",
+  "title": "codex session",
+  "description": "Record of codex:session:{host}:{sid} — one live OpenAI Codex CLI session, on the central Redis beside claude:session and ghcp:session. This is a Redis HASH, not a JSON string: fields are described here as the DECODED record, and every value arrives off the wire as a string. Key is exactly 4 segments; {host} and {sid} both obey the host-token contract ([A-Za-z0-9._-], 1..63), the key is authoritative for {host}, and {sid} is Codex's own `session_id` — a UUIDv7, delivered on every hook's stdin and naming the session's rollout file (~/.codex/sessions/YYYY/MM/DD/rollout-*-<sid>.jsonl). TTL 7200 s, re-armed on every lifecycle write; SessionEnd DELs the key. THE FIELD NAMES AND SEMANTICS ARE claude-session.schema.json's, ON PURPOSE — CD-21 applied a second time (CD-34): every consumer's display ladder (libkdash's derivation, kxeneon's parse_session, kctrldeck's queue merge) then applies to all three families unchanged. `status` and `ts` are the whole liveness contract and a record missing either is rejected outright, the same resurrection-race guard. NOT grandfathered: frozen in this shape from day one, so a change is a versioning event (rules.md), not a migration. Unlike Copilot, Codex HAS a turn-end hook (Stop), so `awaiting` is observable — see `status`.",
+  "type": "object",
+  "required": ["status", "ts"],
+  "additionalProperties": true,
+  "properties": {
+    "host": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._-]{1,63}$",
+      "description": "Echo of the key's host segment; the key is authoritative. Supplied by the publisher — Codex's hook payloads carry no hostname."
+    },
+    "project": {
+      "type": "string",
+      "description": "Basename of the session's cwd, POSIX or Windows style. Derived by the publisher from the hook's `cwd`, which every Codex hook event carries."
+    },
+    "cwd": {
+      "type": "string",
+      "description": "Session working directory, verbatim, from the hook payload's `cwd` (on every event, measured on codex-cli 0.173.0)."
+    },
+    "status": {
+      "type": "string",
+      "enum": ["working", "awaiting", "blocked"],
+      "description": "Published status, the same three values and meanings as claude:session. What a Codex hook can observe, measured on codex-cli 0.171.0 (ksitrep sprint 007) and 0.173.0 (kdashdata sprint 031): `working` is raised by UserPromptSubmit and kept fresh by PreToolUse/PostToolUse; `awaiting` is raised by Stop, the turn-end event Copilot lacks, so a Codex session waiting on its user SAYS so rather than ageing into idle; SessionStart (fired before any prompt, and again on resume) writes `awaiting`, because nothing has been asked of the session yet. `blocked` has a candidate source — 0.173.0 declares a PermissionRequest hook event — but it is UNOBSERVED: the probe that measured the payloads had no credentials, so no turn ran and no approval was requested, and karc legs run with permissions bypassed so they never raise one. A publisher writes `blocked` only once a live probe has seen PermissionRequest fire before an approval prompt and its answer resume the turn; until then Codex fills two of the three values and a session sitting on an approval prompt reads `working` until the freshness ladder ages it. ONLY ROOT TURNS COUNT: a payload carrying `agent_id` or `agent_transcript_path`, or whose `root_turn_id` differs from its `turn_id`, is a subagent's, and a subagent's Stop must not flip its parent to `awaiting` (the rule ksitrep's Codex hook already applies)."
+    },
+    "ts": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 100000000000,
+      "description": "Unix SECONDS of the last lifecycle event, per rules.md, taken from the PUBLISHER's clock at write time: no Codex hook payload carries a timestamp (measured, 0.173.0). Drives the reader's freshness ladder; a non-numeric value rejects the record. Bounded at 1e11 (the year 5138) for the reason ghcp:session is: a new family's writer that slips into milliseconds publishes a record readers would treat as permanently fresh, and the bound turns that into a validation failure. Integer, like the other session families."
+    },
+    "started_ts": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 100000000000,
+      "description": "Unix seconds of session start. The honest source is the session id itself: Codex session ids are UUIDv7, whose first 48 bits are the creation time in MILLISECONDS — so started_ts = floor(int(first 12 hex digits) / 1000). That survives a resume (the id is unchanged) and needs no state file, unlike claude-pub's `.start` file. Bounded for the same millisecond slip as `ts`: forgetting the /1000 is the one way to get this wrong."
+    },
+    "model": {
+      "type": "string",
+      "description": "Model label. Carried on SessionStart and UserPromptSubmit as the payload's `model` (measured: `gpt-6.2-sol`); the publisher writes it verbatim. claude:session's `model` is a friendly label the publisher derives from an id (`claude-opus-4-8` -> `Opus 4.8`); Codex ids are already the name Codex shows its user, so no mapping is invented here. Readers display it and never parse it."
+    },
+    "title": {
+      "type": "string",
+      "description": "Session name. NORMALLY ABSENT: no Codex hook payload carries one (measured, 0.173.0). The view falls back to `project`, the fallback every session family already uses. ksitrep's Codex hook synthesises `Codex · <project>` for its own brief; that is a label, not a title, and must not be written here — a reader cannot tell a synthesised title from a real one."
+    }
+  },
+  "examples": [
+    {
+      "host": "kai",
+      "project": "kdashdata",
+      "cwd": "/home/ken/src/tools/kdashdata",
+      "status": "awaiting",
+      "ts": 1796264070,
+      "started_ts": 1796263000,
+      "model": "gpt-6.2-sol"
+    },
+    {
+      "host": "cleo",
+      "project": "kctrldeck",
+      "cwd": "D:\\src\\kctrldeck",
+      "status": "working",
+      "ts": 1796264070
+    },
+    {
+      "status": "working",
+      "ts": 1796264070
+    }
+  ],
+  "x-counterexamples": [
+    {
+      "record": {
+        "status": "working",
+        "ts": 1796264070123
+      },
+      "why": "a stamp in milliseconds: readers treat a future stamp as clock skew and therefore fresh, so a millisecond slip would read live forever. 1e11 seconds is the year 5138"
+    },
+    {
+      "record": {
+        "status": "working",
+        "started_ts": 1796263000123,
+        "ts": 1796264070
+      },
+      "why": "`started_ts` is derived from the UUIDv7's millisecond prefix — forgetting the /1000 is this field's one way to be wrong"
+    },
+    {
+      "record": {
+        "status": "idle",
+        "ts": 1796264070
+      },
+      "why": "idle and stale are the READER's derivations from `ts` (the freshness ladder), never a published status; the enum is claude:session's (CD-21)"
+    },
+    {
+      "record": {
+        "status": "awaiting"
+      },
+      "why": "`ts` is required — the resurrection-race guard: a stray write that recreates an expired key without the liveness pair must be rejected, not rendered"
+    },
+    {
+      "record": {
+        "status": "working",
+        "ts": "1796264070"
+      },
+      "why": "decoded record: the wire string must parse to an integer before validation; a reader that cannot parse `ts` rejects the record"
+    }
+  ]
+}
