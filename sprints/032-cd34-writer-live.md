@@ -42,3 +42,22 @@ Docs and schema text only.
 `publishers/rust/src` and every other `just version` input, so `kdash-pub`
 does not move off `0.1.0-6381ec3` and `just publish` is a no-op.
 WI 5054 stays open: its live read is the acceptance after the host installs.
+
+The timing drift closed before the ship: kdeskdash 051 merged and published
+publisher `2.8.0-70e4e24` (PR #61, `70e4e24`; korg:5158 comment 5308), so
+"since kdeskdash publisher 2.8.0" was true when this merged.
+
+## Deployed
+
+2026-12-03 19:50 PST, from the karc ship turn of leg `kdashdata-b3ab06` on
+kai, after PR #33 squash-merged as `4daed63`. Cleared by the overseer in
+korg:5166 comment 5310.
+
+- **`just publish` was a no-op:** it printed "nothing to publish:
+  0.1.0-6381ec3 already in the store". No `just version` input changed.
+- **`just deploy` was deliberately skipped**, per the clearance. It would
+  have reinstalled the unchanged `kdash-pub 0.1.0-6381ec3` on kai, kubs0 and
+  the other publisher hosts, and Ken was not asked. Every host stays as it was.
+- **Nothing to verify live:** this ship changes contract text only. The
+  writer is installed on no host yet, so the first live `codex:session` record
+  remains WI 5054's acceptance after the host installs.
