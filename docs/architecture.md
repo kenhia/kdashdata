@@ -2043,7 +2043,7 @@ values. Both publisher wrappers recognize the namespace.
   rejected record is "unknown" (`valid == false`), never "no window".
   `kdash_codex_limits_stale()` is `kdash_cadence_stale()` on `updated_at`.
 
-## CD-34 — Codex sessions mirror `claude:session`, and Codex says `awaiting` itself (sprint 031, draft)
+## CD-34 — Codex sessions mirror `claude:session`, and Codex says `awaiting` itself (sprint 031)
 
 WI 5054, proposal korg:5058. `codex:session:{host}:{sid}` is the third
 session family on central, beside `claude:session` and `ghcp:session`. The
@@ -2069,9 +2069,23 @@ source table carry the detail; the decisions are these.
 - **`ts` is bounded at 1e11**, as every new family's is (CD-21's note): the
   publisher's clock is in seconds, and the bound catches a writer that is not.
 
-**Pending, and Ken's to decide** (asked on korg:5058, turn 1): which program
-writes the record. Until that is answered the registry marks the row
-**draft** and names no writer.
+**Ken's rulings** (2026-12-03, korg:5058 comment 5292, "Take both"): the
+activity set above, and the writer.
+
+- **The writer is a `hook` mode in kdeskdash's `codex-pub.sh`**, beside its
+  `poll` mode — the family's existing shape (`claude-pub.sh`, `ghcp-pub.sh`),
+  run as its own command per hook event so its `SessionEnd` DEL has the whole
+  3 s Codex allows. Rejected: writing from ksitrep's Codex hook (four events
+  only, so no heartbeat and no `blocked`; its `SessionEnd` already spends
+  ~2.9 s of the 3 s clamp; and it would put a dashboard feed in the SITREP
+  daemon's repo), and a timer poller over rollouts (no events, timer lag, no
+  prompt DEL).
+- **The cost the ruling accepts:** `~/.codex/hooks.json` is one file that
+  ksitrep's recipe writes whole and whose trust seeding covers only its own
+  hook, so the installer has to compose two owners' entries and seed trust for
+  both, and cleo's copy is edited and re-approved by hand. Those are ksitrep
+  and k-homelab slices, not this repo's.
+- The writer is not yet built; the registry says so and names it.
 
 ## Open questions
 

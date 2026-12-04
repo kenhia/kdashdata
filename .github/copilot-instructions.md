@@ -223,12 +223,13 @@ Sprint 030 (korg:4950, program korg:4951) gave libkdash the readers for both:
 `kdash_parse_codex_limits()` and `kdash_codex_limits_stale()`, and
 `provider` on `kdash_agent_bar_t`, for kpidash's usage card and Agents
 Timeline marker.
-Sprint 031 (korg:5058, in progress) drafts `codex:session:{host}:{sid}`:
+Sprint 031 (korg:5058) contracted `codex:session:{host}:{sid}` v1:
 `claude:session`'s field set again (CD-34, CD-21 applied a second time), with
 `awaiting` observable from Codex's `Stop` hook and `blocked` held back until
-`PermissionRequest` is seen live. The writer is not yet chosen.
+`PermissionRequest` is seen live. Ken chose the writer, kdeskdash's
+`codex-pub.sh hook`, which is not yet built.
 See `docs/architecture.md` (decisions
-CD-1…CD-33, open questions OQ-n), `contracts/rules.md`,
+CD-1…CD-34, open questions OQ-n), `contracts/rules.md`,
 `contracts/registry.md`, `include/kdash/kdash.h` for the consumer API, and
 `publishers/README.md` for the publish side and the version-and-skip rule.
 Next: kpidash's service card draws the multi-line fields (korg:4853), then

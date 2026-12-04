@@ -1019,7 +1019,7 @@ retired a *feed* from that instance, not the instance.
 | Key | Shape | Schema | Writer |
 |---|---|---|---|
 | `codex:limits` | HASH, no TTL | [limits](schemas/codex-limits.schema.json) — **v1** | kdeskdash `publisher/codex-pub.sh poll` (korg:4939; live on central since 2026-11-25) |
-| `codex:session:{host}:{sid}` | HASH, TTL 7200 s | [session](schemas/codex-session.schema.json) — **draft** (sprint 031) | **writer not yet chosen** (korg:5058); field-for-field `claude:session`'s shape (CD-34); `{sid}` is Codex's UUIDv7 `session_id`; SessionEnd DELs the key |
+| `codex:session:{host}:{sid}` | HASH, TTL 7200 s | [session](schemas/codex-session.schema.json) — **v1** (sprint 031) | kdeskdash `publisher/codex-pub.sh hook` (not yet built); field-for-field `claude:session`'s shape (CD-34); `{sid}` is Codex's UUIDv7 `session_id`; SessionEnd DELs the key |
 
 Use `KDASH_CENTRAL_REDIS`, alongside `claude:limits`. The decoded hash has
 five-hour and seven-day utilization and reset fields, assigned by
@@ -1037,9 +1037,13 @@ consumer is kpidash's usage card (korg:4950).
 
 ### `codex:session` — one live Codex session (sprint 031, CD-34)
 
-**Draft: the contract is written, the writer is not chosen.** Nothing
-publishes this key yet; it lands so kctrldeck's queue (WI 5055) and the writer
-can be built against one shape. Same instance as the other session families
+**Contracted; the writer is not yet built.** Ken settled the shape and the
+writer on 2026-12-03 (korg:5058 comment 5292, "Take both"). **Writer**:
+kdeskdash `publisher/codex-pub.sh hook` (not yet built), a hook mode beside
+the script's `poll` mode, mirroring `claude-pub.sh`'s hook mode and
+`ghcp-pub.sh`, declared in `~/.codex/hooks.json` on every Codex host (kai,
+kubs0, cleo). Nothing publishes this key yet; kctrldeck's queue (WI 5055) and
+the writer build against this shape. Same instance as the other session families
 (`rpi53:6379`); a writer reaches it through `KDASH_CLAUDE_REDIS`, as
 `ghcp-pub.sh` does, so a reader takes all three session families in one pass
 on one handle.
@@ -1073,7 +1077,7 @@ belongs to a spawned worker; its `Stop` must not flip the parent to
 `awaiting`. ksitrep's Codex hook already filters exactly this.
 
 **Readers**: kctrldeck's attention queue (WI 5055). No C reader ships with
-the draft; libkdash's `claude:session` parser would read it unchanged when one
+the contract; libkdash's `claude:session` parser would read it unchanged when one
 is wanted.
 
 ## Family: kvscf (live, two homes — dev pair on central, work pair with its pair)

@@ -45,7 +45,7 @@ model replies.
 - `PermissionRequest` is declared but unobserved. It needs an authenticated
   turn that asks for approval.
 
-## Decisions (CD-34, draft)
+## Decisions (CD-34)
 
 - `claude:session`'s field set again: CD-21 applied a second time.
 - `working` ← `UserPromptSubmit`; `awaiting` ← `Stop` on a root turn, and
@@ -59,9 +59,9 @@ model replies.
 
 The schema carries three examples and five counterexamples (a millisecond
 `ts`, a millisecond `started_ts`, a reader-derived `idle`, a missing `ts`, a
-string `ts`). Both wrappers' key tests now include a UUIDv7 session key.
+string `ts`). The Python wrapper's key test now includes a UUIDv7 session key.
 
-## The writer: the open question
+## The writer
 
 Three candidates.
 
@@ -91,3 +91,27 @@ Three candidates.
 that fits the `SessionEnd` budget, and it is the only one where `awaiting` and
 `blocked` cost nothing extra.
 
+
+## Ken's answer (turn 2)
+
+On 2026-12-03 Ken said "Take both" (korg:5058 comment 5292, relayed by the
+overseer). The activity set is as drafted, and the writer is option 2,
+kdeskdash's `codex-pub.sh hook`. CD-34 records both rulings and the registry
+row is now **v1**, naming that writer as "not yet built". The overseer opens
+the kdeskdash hook mode, the ksitrep `hooks.json` installer change and the
+host installs as separate slices. This repo wrote in none of them and
+installed nothing.
+
+WI 5054 stays open: its done-when needs a live record from every Codex host,
+and this repo can only land the contract.
+
+**A Rust edit reverted to keep the ship from cutting a release.** Turn 1 also
+updated the Rust allowlist's comment (`codex` "is the usage limits
+exception") and added a UUIDv7 session key to its key test. `publishers/rust/src`
+is one of `just version`'s inputs, so that edit would have moved `kdash-pub`
+from `0.1.0-6381ec3` to a new version. `just publish` would then have cut a
+release and `just deploy` installed it on every host, for a comment. Reverted.
+The Rust comment still says "usage limits"; the next sprint that changes
+`publishers/rust/src` for a real reason should widen it to sessions (CD-34).
+The Python comment and test, which `just version` does not read, kept their
+update. Rust's allowlist accepts any `codex:` key, so behaviour is the same.
