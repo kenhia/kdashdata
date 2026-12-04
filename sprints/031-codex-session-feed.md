@@ -115,3 +115,22 @@ The Rust comment still says "usage limits"; the next sprint that changes
 `publishers/rust/src` for a real reason should widen it to sessions (CD-34).
 The Python comment and test, which `just version` does not read, kept their
 update. Rust's allowlist accepts any `codex:` key, so behaviour is the same.
+
+## Deployed
+
+2026-12-03 19:01 PST, from the karc ship turn of leg `kdashdata-07e588` on kai, after PR #32
+squash-merged as `6a5cd48`.
+
+- **`just publish` was a no-op:** it printed "nothing to publish:
+  0.1.0-6381ec3 already in the store". The squash commit touches none of
+  `just version`'s inputs, and `just version` on merged `main` reads
+  `0.1.0-6381ec3`.
+- **`just deploy` was deliberately skipped**, per the overseer's clearance
+  (korg:5058 comment 5296). It would have reinstalled the unchanged
+  `kdash-pub 0.1.0-6381ec3` on kai, kubs0 and the other publisher hosts.
+  That counts as an install on kai and kubs0, Ken was not asked about it for
+  this sprint, and his OK for sprint 030 does not carry over. Nothing here
+  changes the binary, so every host stays exactly as it was.
+- **Nothing to verify live:** the contract has no writer yet. The first live
+  `codex:session` record is the acceptance trigger of the kdeskdash writer
+  slice (korg:5158) and the installs that follow it.
