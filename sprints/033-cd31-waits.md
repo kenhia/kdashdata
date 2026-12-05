@@ -66,3 +66,17 @@ This sprint gives the contract somewhere to put them.
   on every deploy target, which is how sprint 030 ran (kai, kubs0, cleo,
   komarchy, kbook2, thrall). This change touches no publisher code, so the
   `kdash-pub` binary is unchanged in behaviour.
+
+## Deployed
+
+kdashdata#34 was squash-merged as `4385a7f` on 2026-12-05, on the karc ship
+turn of kpidash leg kpidash-44a821, under the overseer's clearance (korg:5053
+comment 5388). kai's checkout was pulled to `main`.
+
+Publish and deploy were skipped on the overseer's ruling. `just version`
+reads `0.1.0-6381ec3` both before and after, because `publishers/rust/**` is
+unchanged, so a deploy would reinstall the same `kdash-pub`.
+
+kpidash pins `lib/kdashdata` to `4385a7f` (kpidash `244aa92`), and it is
+live on rpi53 as kpidash `b55c945`. ksitrep 012 (`0.1.0-ae17038`) is the
+writer, installed on kai.
