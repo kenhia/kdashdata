@@ -1720,6 +1720,55 @@ static bool take_agent_bar(const cJSON *item, const kdash_agents_t *ag,
     return true;
 }
 
+/* One wire wait: exactly two bounded stamps, start < end. */
+static bool take_agent_wait(const cJSON *pair, kdash_agent_wait_t *w) {
+    if (!cJSON_IsArray(pair) || cJSON_GetArraySize(pair) != 2)
+        return false;
+    const cJSON *s = cJSON_GetArrayItem(pair, 0);
+    const cJSON *e = cJSON_GetArrayItem(pair, 1);
+    if (!cJSON_IsNumber(s) || !cJSON_IsNumber(e) || !(s->valuedouble > 0) ||
+        !(e->valuedouble > 0) || s->valuedouble > STAMP_MAX ||
+        e->valuedouble > STAMP_MAX)
+        return false;
+    w->start = s->valuedouble;
+    w->end = e->valuedouble;
+    return true;
+}
+
+/* Optional `waits` (CD-31 addendum, sprint 033), read after the bar itself is
+ * known good. A bad pair is skipped and counted; the bar never is. Past the
+ * cap the oldest kept wait is evicted, so the newest 8 survive -- the same
+ * rule as bars, for the same reason. */
+static void take_agent_waits(const cJSON *item, kdash_agent_bar_t *b,
+                             int *skipped, bool *truncated) {
+    const cJSON *waits = cJSON_GetObjectItemCaseSensitive(item, "waits");
+    if (!waits)
+        return;
+    if (!cJSON_IsArray(waits)) {
+        (*skipped)++;
+        return;
+    }
+    const cJSON *pair = NULL;
+    cJSON_ArrayForEach(pair, waits) {
+        kdash_agent_wait_t w;
+        double floor_s = b->waits_count ? b->waits[b->waits_count - 1].end
+                                        : b->start;
+        if (!take_agent_wait(pair, &w) ||
+            w.end - w.start < KDASH_AGENTS_WAIT_MIN_S || w.start < floor_s ||
+            w.end > b->end) {
+            (*skipped)++;
+            continue;
+        }
+        if (b->waits_count == KDASH_AGENTS_WAITS_MAX) {
+            memmove(&b->waits[0], &b->waits[1],
+                    (KDASH_AGENTS_WAITS_MAX - 1) * sizeof(b->waits[0]));
+            b->waits_count--;
+            *truncated = true;
+        }
+        b->waits[b->waits_count++] = w;
+    }
+}
+
 static int agent_bar_find(const kdash_agents_t *ag, const char *id) {
     for (int i = 0; i < ag->bars_count; i++)
         if (strcmp(ag->bars[i].id, id) == 0)
@@ -1760,6 +1809,8 @@ bool kdash_parse_agents(const char *json, size_t len, kdash_agents_t *out) {
                 out->bars_skipped++;
                 continue;
             }
+            take_agent_waits(item, &b, &out->waits_skipped,
+                             &out->waits_truncated);
             if (out->bars_count == KDASH_AGENTS_BARS_MAX) {
                 memmove(&out->bars[0], &out->bars[1],
                         (KDASH_AGENTS_BARS_MAX - 1) * sizeof(out->bars[0]));

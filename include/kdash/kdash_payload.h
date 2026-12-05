@@ -844,6 +844,8 @@ const kdash_calendar_day_t *kdash_calendar_day(const kdash_calendar_t *cal,
 #define KDASH_AGENTS_HOST_MAX 16  /* 15 token chars + NUL                     */
 #define KDASH_AGENTS_NAME_MAX 128 /* 31 UTF-8 characters (<= 4 bytes) + NUL  */
 #define KDASH_AGENTS_NAME_CHARS 31
+#define KDASH_AGENTS_WAITS_MAX 8     /* the schema's maxItems on `waits`     */
+#define KDASH_AGENTS_WAIT_MIN_S 1800 /* a wait is at least 30 min long       */
 
 typedef enum {
     KDASH_AGENT_DONE = 0, /* the stretch ended at `end`                    */
@@ -861,6 +863,15 @@ typedef enum {
     KDASH_AGENT_PROVIDER_CODEX,
 } kdash_agent_provider_t;
 
+/* A stretch inside a bar where the session and its legs did no work (CD-31
+ * addendum, sprint 033): at least KDASH_AGENTS_WAIT_MIN_S long, inside the
+ * bar's own [start, end]. The bar's extent does not change; the card draws
+ * a wait dimmed. */
+typedef struct {
+    double start; /* unix seconds */
+    double end;   /* unix seconds; end - start >= KDASH_AGENTS_WAIT_MIN_S */
+} kdash_agent_wait_t;
+
 typedef struct {
     char id[KDASH_AGENTS_ID_MAX];
     char host[KDASH_AGENTS_HOST_MAX];
@@ -876,6 +887,9 @@ typedef struct {
      * when the wire's `parent` did not name a kept overseer bar (dropped). */
     char parent[KDASH_AGENTS_ID_MAX];
     int  parent_index;
+    /* Ascending, non-overlapping, each inside [start, end]; 0 when absent. */
+    kdash_agent_wait_t waits[KDASH_AGENTS_WAITS_MAX];
+    int  waits_count;
 } kdash_agent_bar_t;
 
 typedef struct {
@@ -889,6 +903,10 @@ typedef struct {
     int  bars_skipped;    /* malformed, duplicate id, or ended before the window */
     bool bars_truncated;  /* the LAST (newest) 96 were kept               */
     int  parents_dropped; /* `parent` present but naming no kept overseer bar */
+    int  waits_skipped;   /* malformed, too short, outside its bar, or out of
+                           * order -- the bar is kept either way */
+    bool waits_truncated; /* some bar sent more than 8 good waits; the
+                           * NEWEST 8 were kept */
 } kdash_agents_t;
 
 /* Every top-level field is required, `bars` included (empty is a statement:
@@ -897,7 +915,13 @@ typedef struct {
  * `end` is not before `ts - window_s`, and its `id` is not already taken; any
  * other bar is skipped and counted. An optional `parent` that does not name a
  * kept bar with `overseer` true (after truncation) is dropped and counted, and
- * the bar itself is kept. */
+ * the bar itself is kept. An optional `waits` (CD-31 addendum, sprint 033)
+ * keeps each `[start, end]` pair that is two stamps, at least
+ * KDASH_AGENTS_WAIT_MIN_S long, inside its bar, and starting no earlier than
+ * the previous kept wait ends; any other pair -- or a `waits` that is not an
+ * array, counted once -- is skipped and counted in `waits_skipped`, and the
+ * bar is kept. Past 8 the newest are kept and `waits_truncated` is set.
+ * The record is about 33 KB, so hold it statically. */
 bool kdash_parse_agents(const char *json, size_t len, kdash_agents_t *out);
 
 /* Map a `state` string to the enum, and back to the schema's own word. */

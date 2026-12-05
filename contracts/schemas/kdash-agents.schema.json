@@ -98,6 +98,21 @@
             "enum": ["claude", "ghcp", "codex", "other"],
             "description": "Optional session provider from ksitrep. Publishers normalize unrecognized providers to other. Provider-aware readers treat absent or unrecognized values as other and keep the bar."
           },
+          "waits": {
+            "type": "array",
+            "maxItems": 8,
+            "description": "Optional (CD-31 addendum, sprint 033): the stretches inside this bar where the session and its legs did no work for at least 30 minutes (1800 s), as `[start, end]` pairs of unix seconds. The bar's extent is unchanged; the card draws a wait dimmed. Producer obligations the validator cannot check (CD-24): each pair has `start` < `end` and `end - start` >= 1800; each lies inside the bar's own `[start, end]`; pairs are sorted ascending and do not overlap. At most 8, the NEWEST kept when there are more. Absent and `[]` both mean no waits. The C reader skips and counts a pair that breaks any of these, keeps the bar, and keeps the newest 8 of the rest.",
+            "items": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "maximum": 100000000000
+              }
+            }
+          },
           "parent": {
             "type": "string",
             "pattern": "^[A-Za-z0-9._-]{1,23}$",
@@ -121,7 +136,13 @@
           "end": 1794700000.5,
           "state": "working",
           "shipped": false,
-          "overseer": true
+          "overseer": true,
+          "waits": [
+            [
+              1794682000,
+              1794690000
+            ]
+          ]
         },
         {
           "id": "kai-1dcc.1",
@@ -194,6 +215,117 @@
         ]
       },
       "why": "Writers normalize unrecognized providers to other."
+    },
+    {
+      "record": {
+        "ts": 1794700000.5,
+        "expected_refresh_s": 60,
+        "window_s": 86400,
+        "bars": [
+          {
+            "id": "k1",
+            "host": "kai",
+            "name": "kdashdata",
+            "start": 1794680000,
+            "end": 1794691000,
+            "state": "done",
+            "shipped": false,
+            "overseer": false,
+            "waits": [
+              [
+                1794682000,
+                1794684000,
+                1794690000
+              ]
+            ]
+          }
+        ]
+      },
+      "why": "a wait is a `[start, end]` pair, not a longer list"
+    },
+    {
+      "record": {
+        "ts": 1794700000.5,
+        "expected_refresh_s": 60,
+        "window_s": 86400,
+        "bars": [
+          {
+            "id": "k1",
+            "host": "kai",
+            "name": "kdashdata",
+            "start": 1794680000,
+            "end": 1794691000,
+            "state": "done",
+            "shipped": false,
+            "overseer": false,
+            "waits": [
+              {
+                "start": 1794682000,
+                "end": 1794684000
+              }
+            ]
+          }
+        ]
+      },
+      "why": "a wait is a two-number array, not an object"
+    },
+    {
+      "record": {
+        "ts": 1794700000.5,
+        "expected_refresh_s": 60,
+        "window_s": 86400,
+        "bars": [
+          {
+            "id": "k1",
+            "host": "kai",
+            "name": "kdashdata",
+            "start": 1794680000,
+            "end": 1794691000,
+            "state": "done",
+            "shipped": false,
+            "overseer": false,
+            "waits": [
+              [
+                1794682000,
+                1794682001
+              ],
+              [
+                1794682000,
+                1794682001
+              ],
+              [
+                1794682000,
+                1794682001
+              ],
+              [
+                1794682000,
+                1794682001
+              ],
+              [
+                1794682000,
+                1794682001
+              ],
+              [
+                1794682000,
+                1794682001
+              ],
+              [
+                1794682000,
+                1794682001
+              ],
+              [
+                1794682000,
+                1794682001
+              ],
+              [
+                1794682000,
+                1794682001
+              ]
+            ]
+          }
+        ]
+      },
+      "why": "at most 8 waits on a bar"
     },
     {
       "record": {

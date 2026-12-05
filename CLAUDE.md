@@ -234,6 +234,11 @@ and the approved command's `PostToolUse` writes `working` again, the one tool
 event that changes `status`. The registry names the writer as live since
 kdeskdash publisher 2.8.0, installed on no host yet, and records that a
 subagent shares its parent's `session_id`.
+Sprint 033 (korg:5053, kpidash WI 5050) adds optional `waits` on
+`kdash:agents` bars (CD-31 addendum): `[start, end]` stretches of at least
+30 min inside a bar where the session and its legs did no work, at most 8
+per bar. libkdash reads them into `kdash_agent_bar_t.waits`, and VALUE_MAX
+doubled to 128 KB to hold the largest record that allows.
 See `docs/architecture.md` (decisions
 CD-1…CD-34, open questions OQ-n), `contracts/rules.md`,
 `contracts/registry.md`, `include/kdash/kdash.h` for the consumer API, and

@@ -1751,7 +1751,7 @@ int main(void) {
 
     /* ---- kdash:agents (CD-31) ---- */
     {
-        static kdash_agents_t ag; /* ~20 KB: static, as a card would hold it */
+        static kdash_agents_t ag; /* ~34 KB: static, as a card would hold it */
 #define AG_HEAD                                                                \
     "{\"ts\":1794700000.5,\"expected_refresh_s\":60,\"window_s\":86400,"
 #define AG_BAR(id, start, end, state, ship, ovs, extra)                        \
@@ -1978,6 +1978,85 @@ int main(void) {
                       ag.bars_count == KDASH_AGENTS_BARS_MAX &&
                       !ag.bars_truncated,
                   "exactly 96 bars: all kept, not flagged");
+        }
+
+        /* Waits (CD-31 addendum, sprint 033). The first record carries none,
+         * so every bar reads 0. */
+        CHECK(PARSE(kdash_parse_agents, AG_HEAD "\"bars\":["
+                    AG_BAR("w0", 1794680000, 1794691000, "done", false, false,
+                           "") "]}", &ag) &&
+                  ag.bars[0].waits_count == 0 && ag.waits_skipped == 0 &&
+                  !ag.waits_truncated,
+              "absent waits: none");
+
+        /* The Kwebi night: one bar 21:00-09:10 (12h10m), one wait
+         * 21:31-08:15, plus an empty list on a second bar. */
+        CHECK(PARSE(kdash_parse_agents,
+                    AG_HEAD "\"bars\":["
+                    AG_BAR("kw", 1794656400, 1794700200, "done", false, true,
+                           ",\"waits\":[[1794658260,1794696900]]") ","
+                    AG_BAR("w1", 1794690000, 1794691000, "done", false, false,
+                           ",\"waits\":[]") "]}",
+                    &ag),
+              "a bar with one long wait");
+        CHECK(ag.bars_count == 2 && ag.bars[0].waits_count == 1 &&
+                  ag.bars[0].waits[0].start == 1794658260.0 &&
+                  ag.bars[0].waits[0].end == 1794696900.0 &&
+                  ag.bars[1].waits_count == 0 && ag.waits_skipped == 0,
+              "the wait is carried, the empty list is none");
+
+        /* Bad waits are skipped and counted; the bar survives all of them.
+         * Bar 1794680000..1794700000: */
+        CHECK(PARSE(kdash_parse_agents,
+                    AG_HEAD "\"bars\":["
+                    AG_BAR("wb", 1794680000, 1794700000, "done", false, false,
+                           ",\"waits\":["
+                           "[1794681000,1794683000],"        /* ok             */
+                           "[1794682000,1794685000],"        /* overlaps prior */
+                           "[1794679000,1794685000],"        /* before bar     */
+                           "[1794686000,1794687000],"        /* under 30 min   */
+                           "[1794698000,1794700001],"        /* past bar end   */
+                           "[1794690000,1794688000],"        /* inverted       */
+                           "[1794690000,1794692000,1],"      /* not a pair     */
+                           "[1794690000],"                   /* not a pair     */
+                           "[\"1794690000\",1794692000],"  /* string stamp   */
+                           "{\"start\":1794690000,\"end\":1794692000}," /* object */
+                           "[1794690000000,1794692000000],"  /* milliseconds   */
+                           "[1794690000,1794691800]"         /* ok, exactly 30 min */
+                           "]") ","
+                    AG_BAR("wn", 1794690000, 1794691000, "done", false, false,
+                           ",\"waits\":{}") "]}",
+                    &ag),
+              "a bar with ten bad waits and two good ones");
+        CHECK(ag.bars_count == 2 && ag.bars_skipped == 0 &&
+                  ag.bars[0].waits_count == 2 &&
+                  ag.bars[0].waits[0].start == 1794681000.0 &&
+                  ag.bars[0].waits[1].end == 1794691800.0 &&
+                  ag.bars[1].waits_count == 0 && ag.waits_skipped == 11,
+              "two kept, %d skipped (ten pairs and one non-array)",
+              ag.waits_skipped);
+
+        /* Ten good waits: the NEWEST 8 kept, flagged. */
+        {
+            static char ten[4096];
+            int n = snprintf(ten, sizeof(ten),
+                             AG_HEAD "\"bars\":[{\"id\":\"t\",\"host\":"
+                                     "\"kai\",\"name\":\"x\",\"start\":"
+                                     "1794600000,\"end\":1794700000,"
+                                     "\"state\":\"done\",\"shipped\":false,"
+                                     "\"overseer\":false,\"waits\":[");
+            for (int i = 0; i < 10; i++)
+                n += snprintf(ten + n, sizeof(ten) - n, "%s[%d,%d]",
+                              i ? "," : "", 1794600000 + i * 4000,
+                              1794600000 + i * 4000 + 2000);
+            snprintf(ten + n, sizeof(ten) - n, "]}]}");
+            CHECK(PARSE(kdash_parse_agents, ten, &ag) &&
+                      ag.bars[0].waits_count == KDASH_AGENTS_WAITS_MAX &&
+                      ag.waits_truncated && ag.waits_skipped == 0 &&
+                      ag.bars[0].waits[0].start == 1794608000.0 &&
+                      ag.bars[0].waits[7].start == 1794636000.0,
+                  "ten waits: the newest 8, first %.0f",
+                  ag.bars[0].waits[0].start);
         }
 
         /* Record-level rejections. */
