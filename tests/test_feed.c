@@ -169,7 +169,7 @@ static const kdash_feed_io_t FAKE_IO = {
 /* src/kdash_feed.c's VALUE_MAX, which is private to that unit. A record at
  * every cap must come in under it, or the reader would truncate a live feed
  * into invalid JSON and call it ABSENT. */
-#define FEED_VALUE_MAX 65536
+#define FEED_VALUE_MAX 131072
 
 static const char *const SERVICE_KEYS[] = {
     "kpidash:services:alpha:kai",
@@ -528,7 +528,7 @@ int main(void) {
 
     /* ---- kdash:agents (CD-31): one fixed key, one GET ---- */
 
-    static kdash_agents_t ag; /* ~20 KB */
+    static kdash_agents_t ag; /* ~34 KB */
     arm(NULL, 0, 0);
     fake.value = AGENTS_JSON;
     memset(&ag, POISON, sizeof(ag));
@@ -564,30 +564,38 @@ int main(void) {
      * bound, every number at its widest, every link present -- and every
      * name 31 astral characters written as `\uXXXX\uXXXX` escapes, which is
      * what a writer's default JSON encoder emits (Python's ensure_ascii) and
-     * costs 12 wire bytes per character the schema counts as one. It is the
-     * biggest record any schema here allows, and the reason VALUE_MAX is
-     * 64 KB (CD-31). */
+     * costs 12 wire bytes per character the schema counts as one -- and,
+     * since sprint 033, 8 waits on every bar with every stamp at its widest.
+     * It is the biggest record any schema here allows, and the reason
+     * VALUE_MAX is 128 KB (CD-31, and its sprint 033 addendum). */
     {
         static char name[31 * 12 + 1];
         for (int i = 0; i < 31; i++)
             memcpy(name + 12 * i, "\\ud83d\\ude00", 12);
         name[31 * 12] = '\0';
-        static char big[98304];
+        static char big[131072];
         int n = snprintf(big, sizeof(big),
                          "{\"ts\":1794700000.123456,\"expected_refresh_s\":86400,"
                          "\"window_s\":604800,\"bars\":[");
-        for (int i = 0; i < KDASH_AGENTS_BARS_MAX; i++)
+        for (int i = 0; i < KDASH_AGENTS_BARS_MAX; i++) {
             n += snprintf(big + n, sizeof(big) - n,
                           "%s{\"id\":\"%023d\",\"host\":\"%s\",\"name\":\"%s\","
-                          "\"start\":1794690000.123456,"
+                          "\"start\":1794680000.123456,"
                           "\"end\":1794699999.123456,\"state\":\"working\","
                           "\"shipped\":false,\"overseer\":false,"
-                          "\"parent\":\"%023d\"}",
+                          "\"parent\":\"%023d\",\"waits\":[",
                           i ? "," : "", i, "hhhhhhhhhhhhhhh", name,
                           i ? i - 1 : 95);
+            for (int w = 0; w < KDASH_AGENTS_WAITS_MAX; w++)
+                n += snprintf(big + n, sizeof(big) - n,
+                              "%s[%d.123456,%d.123456]", w ? "," : "",
+                              1794680000 + w * 2400,
+                              1794680000 + w * 2400 + 1800);
+            n += snprintf(big + n, sizeof(big) - n, "]}");
+        }
         n += snprintf(big + n, sizeof(big) - n, "]}");
-        CHECK(n > 32768 && n < FEED_VALUE_MAX,
-              "a full-cap agents record is %d bytes: over 32 KB, under "
+        CHECK(n > 65536 && n < FEED_VALUE_MAX,
+              "a full-cap agents record is %d bytes: over 64 KB, under "
               "VALUE_MAX",
               n);
 
@@ -598,8 +606,10 @@ int main(void) {
         CHECK(ag.bars_count == KDASH_AGENTS_BARS_MAX && !ag.bars_truncated &&
                   ag.bars_skipped == 0 && strlen(ag.bars[95].name) == 31 * 4 &&
                   strlen(ag.bars[95].id) == 23 &&
-                  strlen(ag.bars[95].host) == 15,
-              "with every bar and every string whole");
+                  strlen(ag.bars[95].host) == 15 &&
+                  ag.bars[95].waits_count == KDASH_AGENTS_WAITS_MAX &&
+                  ag.waits_skipped == 0 && !ag.waits_truncated,
+              "with every bar, every string and every wait whole");
     }
 
     /* ---- putting it back ---- */

@@ -783,6 +783,16 @@ Bars may include `provider` (CD-31 addendum, sprint 029). ksitrep emits
 and use `other` when the value is absent or unrecognized. libkdash surfaces
 it as `kdash_agent_bar_t.provider` (sprint 030).
 
+Bars may also include `waits` (CD-31 addendum, sprint 033, kpidash WI 5050):
+`[start, end]` pairs, each at least 30 min (1800 s), inside the bar's own
+`[start, end]`, sorted and non-overlapping, at most 8 per bar. A wait is a
+stretch where neither the session nor any of its legs was working: the bar
+still spans it, and the card draws it dimmed. ksitrep emits them. Absent and
+`[]` both mean none. libkdash surfaces them as `kdash_agent_bar_t.waits` /
+`waits_count`; a pair that breaks a rule is skipped and counted in
+`waits_skipped`, the bar is kept, and past 8 the newest are kept with
+`waits_truncated` set.
+
 kdashdata WI 4693, slice 1 of program korg:4699 (kpidash Agents card). **v1,
 field names pinned** (CD-31): a breaking change is `kdash:agents:v2`.
 
@@ -833,7 +843,7 @@ edge is now. A `parent` that does not resolve to another kept overseer bar is
 dropped and counted in `parents_dropped`, and its bar is kept;
 `parent_index` gives the resolved overseer's slot. `name` is bounded in
 characters, as the schema counts, and held in a 128-byte buffer. The record
-is about 21 KB in C, so a card holds it statically. **Writer**: ksitrep on kai
+is about 34 KB in C (21 KB before `waits`), so a card holds it statically. **Writer**: ksitrep on kai
 (korg:4697, not yet built), every 60 s, through
 `kdash-pub set kdash:agents '<json>'`. `kdash` is already in both allowlists.
 

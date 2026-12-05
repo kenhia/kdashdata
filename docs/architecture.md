@@ -1958,7 +1958,7 @@ And because the schema counts characters, a writer whose JSON encoder escapes
 non-ASCII (Python's default) can spend 12 wire bytes on one astral character,
 which takes the true worst case to about 55 KB. `test_feed` measures that
 record. `VALUE_MAX` is a clamp on a reply hiredis has already allocated, so
-raising it costs nothing. `kdash_agents_t` itself is about 21 KB, which the
+raising it costs nothing. `kdash_agents_t` itself is about 21 KB (34 KB since sprint 033's `waits`), which the
 header says, so a card on a small stack holds it statically.
 
 Rejected: one bar per session with a list of gaps inside it. It moves the
@@ -1980,6 +1980,48 @@ Sprint 030 (korg:4950) taught the C reader the field:
 `kdash_agent_bar_t.provider` is a `kdash_agent_provider_t`, OTHER (0) for an
 absent, non-string or unrecognized value, with
 `kdash_agent_provider_from_str()` / `_str()` for the words.
+
+### CD-31 addendum — Optional waits on each bar (sprint 033)
+
+kpidash WI 5050, proposal korg:5053. A bar is a stretch of activity, and the
+publisher bridges gaps inside it: gaps under 30 min always, and an overseer's
+longer gaps whenever its legs' lifetimes cover them. So a bar can span hours in
+which nobody worked. The 2026-11-24 Kwebi overseer is the case that prompted
+this: one bar from 21:00 to 09:10, about 40 minutes of work, and both it and
+its leg idle from 21:31 to 08:15.
+
+Each bar may carry `waits: [[start, end], …]`, the stretches inside it where
+neither the session nor any of its legs was working. The rules are these:
+
+- **Additive.** It is optional on the v1 bar, so every existing reader
+  ignores it and the key stays `kdash:agents`. A bar's `start`, `end`,
+  `parent` and `id` mean exactly what they did before. Waits do not split a bar.
+- **At least 30 min each** (1800 s, `KDASH_AGENTS_WAIT_MIN_S`). That is the
+  publisher's own merge gap, so a shorter pause is already invisible, and
+  the 5–10 min pauses between turns are not interesting. Ken pre-approved
+  60 min if 30 proves noisy (WI 5050 comment). That is a publisher-side
+  constant, and it stays inside this rule.
+- **Inside the bar, sorted, not overlapping**, and **at most 8 per bar**,
+  the newest kept, because the C record is held statically. 8 waits took
+  `kdash_agents_t` from about 21 KB to about 34 KB.
+- **No idle versus owes-you distinction.** The publisher's store logs only
+  the transitions into and out of `working`, so a past gap cannot tell an
+  `okay` or `decide` from an idle session. A running bar's `waiting` state is
+  unchanged.
+- **The C reader skips a bad pair, never the bar.** A pair that is not two
+  stamps, is under 30 min, lies outside its bar, or starts before the
+  previous kept wait ends is counted in `waits_skipped`. A `waits` that is not
+  an array counts once. This is rules.md's "a malformed optional is absent",
+  applied per pair, because each wait stands alone.
+- **VALUE_MAX went from 64 KB to 128 KB.** The largest record the schema
+  allows, with 96 bars, every string at its bound, astral names as `\u`
+  escapes, and 8 waits per bar with full-precision stamps, is about 85 KB. The
+  cap is a clamp on a reply hiredis has already allocated, so raising it costs
+  nothing, as it did the first time.
+
+Rejected: splitting a bar at each wait. That moves leg links and parents,
+which hang on bar ids, and it makes one session read as many on the card. It
+is exactly what the merge rule exists to prevent.
 
 ## CD-32 — A service card's layout rides the same key as optional fields, and the border stays the reader's (sprint 028)
 

@@ -14,12 +14,12 @@
 
 /* Longest payload we will pull for one record. kpidash's are well under 2 KB.
  * The largest a schema allows is a kdash:agents at every cap — 96 bars with
- * every string at its bound — at about 55 KB when every name is 31 astral
- * characters written as `\u` escape pairs, and about 23 KB when they are
- * ASCII (CD-31). A kdash:calendar at every cap is about 9.4 KB (CD-30) and a
+ * every string at its bound and 8 waits each (sprint 033) — at about 85 KB
+ * when every name is 31 astral characters written as `\u` escape pairs
+ * (CD-31). Before waits it was about 55 KB, and 64 KB was enough. A kdash:calendar at every cap is about 9.4 KB (CD-30) and a
  * kdash:korg:pulse about 3 KB (CD-28); all measured in test_feed. This is a
  * clamp on a reply hiredis has already allocated, not a buffer. */
-#define VALUE_MAX 65536
+#define VALUE_MAX 131072
 
 /* ---- the I/O seam -------------------------------------------------------- */
 /*
