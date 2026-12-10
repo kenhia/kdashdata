@@ -1539,6 +1539,73 @@ static bool take_calendar_day(const cJSON *item, const kdash_calendar_t *cal,
     return in_window(d->date, cal->from, cal->to);
 }
 
+static const struct {
+    const char *word;
+    kdash_calendar_range_kind_t kind;
+} RANGE_KIND[] = {
+    {"vacation", KDASH_CALENDAR_RANGE_VACATION},
+};
+
+bool kdash_calendar_range_kind_from_str(const char *s,
+                                        kdash_calendar_range_kind_t *out) {
+    if (!s || !out)
+        return false;
+    for (size_t i = 0; i < sizeof(RANGE_KIND) / sizeof(RANGE_KIND[0]); i++)
+        if (strcmp(s, RANGE_KIND[i].word) == 0) {
+            *out = RANGE_KIND[i].kind;
+            return true;
+        }
+    return false;
+}
+
+const char *kdash_calendar_range_kind_str(kdash_calendar_range_kind_t k) {
+    for (size_t i = 0; i < sizeof(RANGE_KIND) / sizeof(RANGE_KIND[0]); i++)
+        if (RANGE_KIND[i].kind == k)
+            return RANGE_KIND[i].word;
+    return "unknown";
+}
+
+/* One range, judged alone (CD-30 addendum). Its dates are TRUE dates and may
+ * lie outside the window, but the range must touch it: the publisher lists
+ * only ranges that overlap [from, to]. */
+static bool take_calendar_range(const cJSON *item, const kdash_calendar_t *cal,
+                                kdash_calendar_range_t *r) {
+    memset(r, 0, sizeof(*r));
+    if (!cJSON_IsObject(item) || !req_date(item, "start", r->start) ||
+        !req_date(item, "end", r->end) || strcmp(r->start, r->end) > 0)
+        return false;
+    const cJSON *kind = cJSON_GetObjectItemCaseSensitive(item, "kind");
+    if (!cJSON_IsString(kind) ||
+        !kdash_calendar_range_kind_from_str(kind->valuestring, &r->kind))
+        return false;
+    if (!opt_tag(item, "label", KDASH_CALENDAR_NAME_CHARS, r->label,
+                 sizeof(r->label)))
+        return false;
+    return strcmp(r->end, cal->from) >= 0 && strcmp(r->start, cal->to) <= 0;
+}
+
+/* Optional: a bad `ranges` never rejects the record. A non-array (null
+ * included -- absence is the way to say none) counts once, as `waits` does. */
+static void take_calendar_ranges(const cJSON *root, kdash_calendar_t *out) {
+    const cJSON *ranges = cJSON_GetObjectItemCaseSensitive(root, "ranges");
+    if (!ranges)
+        return;
+    if (!cJSON_IsArray(ranges)) {
+        out->ranges_skipped = 1;
+        return;
+    }
+    const cJSON *item = NULL;
+    cJSON_ArrayForEach(item, ranges) {
+        kdash_calendar_range_t r;
+        if (!take_calendar_range(item, out, &r))
+            out->ranges_skipped++;
+        else if (out->ranges_count < KDASH_CALENDAR_RANGES_MAX)
+            out->ranges[out->ranges_count++] = r;
+        else
+            out->ranges_truncated = true;
+    }
+}
+
 bool kdash_parse_calendar(const char *json, size_t len, kdash_calendar_t *out) {
     if (!out)
         return false;
@@ -1569,6 +1636,7 @@ bool kdash_parse_calendar(const char *json, size_t len, kdash_calendar_t *out) {
                 out->days_truncated = true;
             }
         }
+        take_calendar_ranges(root, out);
     }
 
     if (!ok)
@@ -1590,6 +1658,30 @@ const kdash_calendar_day_t *kdash_calendar_day(const kdash_calendar_t *cal,
     for (int i = 0; i < cal->days_count; i++)
         if (strcmp(cal->days[i].date, date) == 0)
             return &cal->days[i];
+    return NULL;
+}
+
+const kdash_calendar_range_t *
+kdash_calendar_range(const kdash_calendar_t *cal, const char *date,
+                     const kdash_calendar_range_t *after) {
+    if (!cal || !date)
+        return NULL;
+    int i = 0;
+    if (after) {
+        /* Only a pointer this helper could have returned: compare addresses
+         * against the record's own slots rather than subtracting a stranger. */
+        int at = -1;
+        for (int j = 0; j < cal->ranges_count; j++)
+            if (after == &cal->ranges[j])
+                at = j;
+        if (at < 0)
+            return NULL;
+        i = at + 1;
+    }
+    for (; i < cal->ranges_count; i++)
+        if (strcmp(date, cal->ranges[i].start) >= 0 &&
+            strcmp(date, cal->ranges[i].end) <= 0)
+            return &cal->ranges[i];
     return NULL;
 }
 

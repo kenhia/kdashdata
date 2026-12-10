@@ -792,6 +792,26 @@ typedef struct {
     char short_label[KDASH_CALENDAR_SHORT_MAX]; /* wire `short`; "" = none */
 } kdash_calendar_day_t;
 
+/* `ranges` (CD-30 addendum, sprint 034): a decoration drawn around a whole
+ * run of dates, such as Ken's vacation. Independent of `days`: a date inside a
+ * range is not `off` unless its own entry says so. */
+#define KDASH_CALENDAR_RANGES_MAX 16 /* the schema's maxItems */
+
+/* The closed set of range kinds. 0 is never a parsed kind: a range whose
+ * `kind` this build does not know is skipped and counted, not guessed at. */
+typedef enum {
+    KDASH_CALENDAR_RANGE_VACATION = 1,
+} kdash_calendar_range_kind_t;
+
+typedef struct {
+    /* Inclusive, `YYYY-MM-DD`, America/Los_Angeles, and TRUE dates: either
+     * may lie outside the record's window. start <= end always holds. */
+    char start[KDASH_DATE_MAX];
+    char end[KDASH_DATE_MAX];
+    kdash_calendar_range_kind_t kind;
+    char label[KDASH_CALENDAR_NAME_MAX]; /* "" when absent */
+} kdash_calendar_range_t;
+
 typedef struct {
     double ts;                 /* required, positive */
     double expected_refresh_s; /* required, >= 1     */
@@ -806,14 +826,28 @@ typedef struct {
     int  days_count;
     int  days_skipped;   /* malformed, untagged, or outside the window */
     bool days_truncated; /* the FIRST (earliest) 64 were kept          */
+
+    /* Optional on the wire; absent and `[]` both leave count 0. In the
+     * writer's order (ascending by start). Ranges may overlap. */
+    kdash_calendar_range_t ranges[KDASH_CALENDAR_RANGES_MAX];
+    int  ranges_count;
+    int  ranges_skipped;   /* malformed, unknown kind, inverted, or not
+                            * touching the window; a non-array counts once */
+    bool ranges_truncated; /* the FIRST 16 good ranges were kept          */
 } kdash_calendar_t;
+/* sizeof(kdash_calendar_t) is 22,464 bytes on x86_64 and aarch64 since sprint
+ * 034 (19,960 before `ranges`); a card holding it statically budgets for it. */
 
 /* Every top-level field is required, `days` included (empty is a statement).
  * A missing, malformed or inverted window rejects the record. An entry is
  * kept only if it has a valid `date` and boolean `off`, carries at least one
  * tag (`off` true, `holiday` or `special`), and lies inside the window; any
  * other entry is skipped and counted. A string tag that is present must be a
- * non-empty string within its bound, or the entry is malformed. */
+ * non-empty string within its bound, or the entry is malformed.
+ *
+ * `ranges` is optional and never rejects the record. A range is kept only if
+ * it has valid `start` <= `end`, a known `kind`, a well-formed `label` when
+ * present, and overlaps the window; any other is skipped and counted. */
 bool kdash_parse_calendar(const char *json, size_t len, kdash_calendar_t *out);
 
 /* True when `date` (`YYYY-MM-DD`) lies inside the record's window. False for
@@ -825,6 +859,22 @@ bool kdash_calendar_covers(const kdash_calendar_t *cal, const char *date);
  * either argument is NULL). Linear: at most 64 entries. */
 const kdash_calendar_day_t *kdash_calendar_day(const kdash_calendar_t *cal,
                                                const char *date);
+
+/* The next range containing `date` (inclusive at both ends): pass NULL for
+ * the first, then the previous result for the next, until NULL. Ranges may
+ * overlap, so one date can be in several. NOT gated on the window: a range
+ * carries its true dates, so a hit outside [from, to] is still true -- but a
+ * MISS there is unknown, since the publisher lists only ranges that touch the
+ * window. NULL for a NULL `cal`/`date`, or an `after` not inside `cal`. */
+const kdash_calendar_range_t *
+kdash_calendar_range(const kdash_calendar_t *cal, const char *date,
+                     const kdash_calendar_range_t *after);
+
+/* Map a `kind` word to the enum, and back. _str() gives "unknown" for a value
+ * outside the set. */
+bool kdash_calendar_range_kind_from_str(const char *s,
+                                        kdash_calendar_range_kind_t *out);
+const char *kdash_calendar_range_kind_str(kdash_calendar_range_kind_t k);
 
 /* ---- kdash:agents (CD-31) -----------------------------------------------
  *

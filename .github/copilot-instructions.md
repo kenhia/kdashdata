@@ -239,11 +239,20 @@ Sprint 033 (korg:5053, kpidash WI 5050) adds optional `waits` on
 30 min inside a bar where the session and its legs did no work, at most 8
 per bar. libkdash reads them into `kdash_agent_bar_t.waits`, and VALUE_MAX
 doubled to 128 KB to hold the largest record that allows.
+Sprint 034 (korg:5243, slice 1 of program korg:5246) adds optional `ranges`
+on `kdash:calendar` (CD-30 addendum): `{start, end, kind, label?}` runs of
+dates, inclusive and carrying their true dates even outside the window, so
+the card can draw one border around Ken's vacation. `kind` is a closed set
+(`vacation`); an unknown one is skipped and counted, overlap is allowed, at
+most 16. libkdash reads them into `kdash_calendar_t.ranges`, and
+`kdash_calendar_range()` walks the ranges containing a date;
+`sizeof(kdash_calendar_t)` is now 22,464 bytes.
 See `docs/architecture.md` (decisions
 CD-1…CD-34, open questions OQ-n), `contracts/rules.md`,
 `contracts/registry.md`, `include/kdash/kdash.h` for the consumer API, and
 `publishers/README.md` for the publish side and the version-and-skip rule.
-Next: kpidash's service card draws the multi-line fields (korg:4853), then
+Next: korg stores tagged ranges and publishes `ranges` (korg:5244), then
+kpidash's calendar card draws the border (korg:5245); kpidash's service card draws the multi-line fields (korg:4853), then
 argus publishes them (korg:4854); ksitrep's activity spans and `kdash:agents` publisher (korg:4697) and
 kpidash's Agents card (korg:4698); kpidash's producer and card for the network feed
 (korg:4066), the ack and the

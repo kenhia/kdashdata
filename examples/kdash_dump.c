@@ -435,6 +435,15 @@ static void dump_calendar(kdash_conn_t *c, long long now) {
                d->special[0] ? "  special=" : "", d->special,
                d->short_label[0] ? "  short=" : "", d->short_label);
     }
+    printf("  %d range(s), %d skipped%s\n", cal.ranges_count,
+           cal.ranges_skipped, cal.ranges_truncated ? " [truncated]" : "");
+    for (int i = 0; i < cal.ranges_count; i++) {
+        const kdash_calendar_range_t *r = &cal.ranges[i];
+        printf("    %s..%s  %s%s%s%s\n", r->start, r->end,
+               kdash_calendar_range_kind_str(r->kind),
+               r->label[0] ? "  label=" : "", r->label,
+               kdash_calendar_range(&cal, today, NULL) == r ? "  [today]" : "");
+    }
 }
 
 /* The agent-session timeline (CD-31). Bars print with the right edge the

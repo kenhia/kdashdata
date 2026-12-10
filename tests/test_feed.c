@@ -494,8 +494,10 @@ int main(void) {
     CHECK(all_zero(&cal, sizeof(cal)), "and out is zeroed");
 
     /* The largest calendar the schema allows: 64 entries, every string at its
-     * bound, the widest `ts` and cadence. It was the reason VALUE_MAX rose to
-     * 16 KB (CD-30); kdash:agents is now the larger (below). */
+     * bound, the widest `ts` and cadence, and since sprint 034 16 ranges whose
+     * labels are 31 astral characters written as `\u` escape pairs. It was
+     * the reason VALUE_MAX rose to 16 KB (CD-30); kdash:agents is now the
+     * larger (below). */
     {
         static char big[32768];
         int n = snprintf(big, sizeof(big),
@@ -510,6 +512,17 @@ int main(void) {
                           i ? "," : "", 1 + i / 28, 1 + i % 28,
                           "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh",
                           "sssssssssssssssssssssssssssssss", "tttttttttttt");
+        n += snprintf(big + n, sizeof(big) - n, "],\"ranges\":[");
+        for (int i = 0; i < KDASH_CALENDAR_RANGES_MAX; i++) {
+            n += snprintf(big + n, sizeof(big) - n,
+                          "%s{\"start\":\"2025-12-%02d\",\"end\":"
+                          "\"2027-01-%02d\",\"kind\":\"vacation\","
+                          "\"label\":\"",
+                          i ? "," : "", 10 + i, 10 + i);
+            for (int k = 0; k < KDASH_CALENDAR_NAME_CHARS; k++)
+                n += snprintf(big + n, sizeof(big) - n, "\\ud83c\\udf34");
+            n += snprintf(big + n, sizeof(big) - n, "\"}");
+        }
         n += snprintf(big + n, sizeof(big) - n, "]}");
         CHECK(n > 8192 && n < FEED_VALUE_MAX,
               "a full-cap calendar is %d bytes: over 8 KB, under VALUE_MAX",
@@ -522,8 +535,11 @@ int main(void) {
         CHECK(cal.days_count == KDASH_CALENDAR_DAYS_MAX && !cal.days_truncated &&
                   cal.days_skipped == 0 &&
                   strlen(cal.days[63].holiday) == 31 &&
-                  strlen(cal.days[63].short_label) == 12,
-              "with every entry and every string whole");
+                  strlen(cal.days[63].short_label) == 12 &&
+                  cal.ranges_count == KDASH_CALENDAR_RANGES_MAX &&
+                  !cal.ranges_truncated && cal.ranges_skipped == 0 &&
+                  strlen(cal.ranges[15].label) == 124,
+              "with every entry, every range and every string whole");
     }
 
     /* ---- kdash:agents (CD-31): one fixed key, one GET ---- */

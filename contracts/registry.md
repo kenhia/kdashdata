@@ -776,6 +776,37 @@ k-homelab `repo-user-timer`), which checks every minute and writes when the
 record changes and at least hourly, through `kdash-pub set`. Live since
 2026-11-14.
 
+**Optional `ranges`** (CD-30 addendum, sprint 034, kdashdata WI 5240, slice 1
+of program korg:5246). A range is a decoration drawn around a whole run of
+dates; the first kind is Ken's vacation, which the card outlines as one
+continuous stair-step border. Each is `{start, end, kind, label?}`:
+
+- `start` and `end` are inclusive `YYYY-MM-DD` in America/Los_Angeles, and
+  they are the range's **true dates**, even outside `from`..`to`. The
+  publisher lists every range that overlaps the window, so on 2027-01-01
+  (`from` 2027-01-01) the vacation still reads `2026-12-22..2027-01-01`. The
+  reader clips to what it draws by comparing strings; no date arithmetic.
+- `kind` is required and a closed set: `vacation` today. A new kind lands by
+  amending this contract, and a reader built before it skips that range and
+  counts it.
+- `label` is optional, 1..31 characters, never null or empty. The card need
+  not show it.
+- Sorted by `start`, at most 16. Absent and `[]` both mean none. Ranges
+  **may overlap**; each is drawn on its own.
+- **Independent of `days`.** A date inside a range is not `off` unless its own
+  entry says so, and the publisher never expands a range into `days`.
+
+The C reader keeps the field in `kdash_calendar_t.ranges` (`ranges_count`,
+`ranges_skipped`, `ranges_truncated`). A range that is malformed, inverted,
+of an unknown kind, or wholly outside the window is skipped and counted; a
+`ranges` that is not an array counts once; none of these rejects the record.
+Past 16 the first are kept. `kdash_calendar_range(cal, date, after)` walks the
+ranges containing a date (NULL for the first, the previous result for the
+next). A hit outside the window is still true; a miss there is unknown.
+`sizeof(kdash_calendar_t)` went from 19,960 to 22,464 bytes. **Writer**:
+korg's publisher, once korg's tagged ranges land (korg:5244); the card is
+kpidash's (korg:5245).
+
 ### `kdash:agents` — the last 24 hours of agent sessions as bars (sprint 026)
 
 Bars may include `provider` (CD-31 addendum, sprint 029). ksitrep emits
