@@ -80,3 +80,16 @@ Negative tests: replacing the window-overlap check with `return true` failed
 - **Deploy.** No publisher code changed (`publishers/**` untouched), so
   `kdash-pub` is unchanged; the library reaches kpidash through its
   `lib/kdashdata` pin, which the card slice (korg:5245) moves.
+
+## Deployed
+
+kdashdata#35 was squash-merged as `32f674a` on 2026-12-10, on the karc ship
+turn of leg `kdashdata-c85005`, under the overseer's clearance (korg:5243
+comment 5441). kai's checkout was pulled to `main`.
+
+`.sprint-deploy`'s `publish` and `deploy` were skipped on that clearance ("there
+is nothing to deploy, because no publisher changed"), as in sprint 033.
+`just version` reads `0.1.0-6381ec3` before and after, because
+`publishers/rust/**` is unchanged, so publish would have no-op'd and a deploy
+would reinstall the same `kdash-pub`. The library reaches kpidash through its
+`lib/kdashdata` pin, which korg:5245 moves to `32f674a`.
