@@ -242,11 +242,16 @@ doubled to 128 KB to hold the largest record that allows.
 Sprint 034 (korg:5243, slice 1 of program korg:5246) adds optional `ranges`
 on `kdash:calendar` (CD-30 addendum): `{start, end, kind, label?}` runs of
 dates, inclusive and carrying their true dates even outside the window, so
-the card can draw one border around Ken's vacation. `kind` is a closed set
+the card can draw one border around a vacation. `kind` is a closed set
 (`vacation`); an unknown one is skipped and counted, overlap is allowed, at
 most 16. libkdash reads them into `kdash_calendar_t.ranges`, and
 `kdash_calendar_range()` walks the ranges containing a date;
 `sizeof(kdash_calendar_t)` is now 22,464 bytes.
+Sprint 035 (korg:5253, inserted into program korg:5246) took personal data
+back out of that addendum, code-free in behaviour: the schema examples,
+tests and prose now use a made-up range (2027-01-27..2027-02-05) and say
+"a vacation", because personal names and dates stay in korg and fixtures
+use made-up ones (korg WI 4664).
 See `docs/architecture.md` (decisions
 CD-1…CD-34, open questions OQ-n), `contracts/rules.md`,
 `contracts/registry.md`, `include/kdash/kdash.h` for the consumer API, and

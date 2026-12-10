@@ -1,14 +1,14 @@
 # Sprint 034 — Optional `ranges` on `kdash:calendar` (CD-30 addendum)
 
 Proposal korg:5243, covering kdashdata WI 5240, slice 1 of program korg:5246
-(the vacation-range border on Ken's calendar card). Run as karc leg
+(the vacation-range border on the calendar card). Run as karc leg
 `kdashdata-c85005` on kai, branch `034-calendar-ranges`. korg's publisher
 (korg:5244) and kpidash's card (korg:5245) both wait on this.
 
 ## Goal
 
-Ken wants one continuous border around his end-of-year vacation (Dec 22 –
-Jan 1) on kpidash's time and calendar card, and declined tagging those days
+Ken wants one continuous border around a vacation (the program's first
+range) on kpidash's time and calendar card, and declined tagging those days
 as single days off (2026-12-09). The feed has nowhere to say "this run of
 dates is one thing". This sprint gives it a place.
 
@@ -49,8 +49,8 @@ Left to the leg:
 ## What shipped
 
 - `contracts/schemas/kdash-calendar.schema.json`: `ranges` with item schema;
-  the November example carries the vacation, a new January example carries it
-  starting before `from` (plus a range running past `to`), one with
+  the November example carries a vacation range, a new example whose window
+  starts inside it carries it starting before `from` (plus a range running past `to`), one with
   `ranges: []`; six counterexamples (missing `kind`, null `label`, locale
   date, unknown kind, object instead of array, 17 ranges).
 - `include/kdash/kdash_payload.h`, `src/kdash_payload.c`:
@@ -61,7 +61,7 @@ Left to the leg:
   aarch64 (a `_Static_assert` compiled with `aarch64-linux-gnu-gcc`); it was
   19,960. kpidash holds it statically, so the card slice needs this number.
 - Tests: `test_payload` covers absent and `[]`, today's publisher's record
-  (no `ranges`), January's view with a December start, December's view with
+  (no `ranges`), a view whose range starts the month before `from`, a view with
   the independence-from-`off` check, overlap walked through the helper,
   twelve kinds of bad range, a non-array and a null `ranges`, a 31-character
   UTF-8 label, the 16 cap, NULL and foreign-`after` safety, and the kind

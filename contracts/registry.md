@@ -778,13 +778,14 @@ record changes and at least hourly, through `kdash-pub set`. Live since
 
 **Optional `ranges`** (CD-30 addendum, sprint 034, kdashdata WI 5240, slice 1
 of program korg:5246). A range is a decoration drawn around a whole run of
-dates; the first kind is Ken's vacation, which the card outlines as one
+dates; the first kind is a vacation, which the card outlines as one
 continuous stair-step border. Each is `{start, end, kind, label?}`:
 
 - `start` and `end` are inclusive `YYYY-MM-DD` in America/Los_Angeles, and
   they are the range's **true dates**, even outside `from`..`to`. The
-  publisher lists every range that overlaps the window, so on 2027-01-01
-  (`from` 2027-01-01) the vacation still reads `2026-12-22..2027-01-01`. The
+  publisher lists every range that overlaps the window, so on 2027-02-01
+  (`from` 2027-02-01) a range that began on 2027-01-27 still reads
+  `2027-01-27..2027-02-05`. The
   reader clips to what it draws by comparing strings; no date arithmetic.
 - `kind` is required and a closed set: `vacation` today. A new kind lands by
   amending this contract, and a reader built before it skips that range and
