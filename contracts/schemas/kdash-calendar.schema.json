@@ -66,7 +66,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 31,
-            "description": "A special day's name (`Ken's birthday`, an anniversary). Absent when there is none; never null, never empty. Two on one date are joined into this one string by the publisher."
+            "description": "A special day's name (`Sam's birthday`, an anniversary). Absent when there is none; never null, never empty. Two on one date are joined into this one string by the publisher."
           },
           "short": {
             "type": "string",
@@ -131,20 +131,10 @@
           "short": "Veterans"
         },
         {
-          "date": "2026-11-25",
-          "off": true
-        },
-        {
           "date": "2026-11-26",
           "off": true,
           "holiday": "Thanksgiving",
           "short": "Thanksgiving"
-        },
-        {
-          "date": "2026-11-27",
-          "off": true,
-          "special": "Ken's birthday",
-          "short": "Bday"
         },
         {
           "date": "2026-12-25",
@@ -160,9 +150,19 @@
         },
         {
           "date": "2027-01-18",
-          "off": false,
+          "off": true,
           "holiday": "Martin Luther King Jr. Day",
           "short": "MLK Day"
+        },
+        {
+          "date": "2027-01-19",
+          "off": true
+        },
+        {
+          "date": "2027-01-20",
+          "off": true,
+          "special": "Sam's birthday",
+          "short": "Bday"
         },
         {
           "date": "2027-02-14",

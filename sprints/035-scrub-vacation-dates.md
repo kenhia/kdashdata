@@ -43,10 +43,37 @@ so the rewritten range assertions are exercised, not vacuous. A grep for the
 real dates, their locale form and the old phrasing finds nothing outside
 `.git`.
 
+## Repaired in passing
+
+The overseer ruled it a repair (korg:5253): sprint 025's fixtures broke the
+same rule, with real days off and a real birthday's date under a personal
+label.
+
+- **Schema** (`kdash-calendar.schema.json`): the November example's two
+  personal days are gone; the run of three days off now sits around MLK Day
+  — 2027-01-18 (holiday, now `off: true`), 2027-01-19 bare, 2027-01-20 day
+  off and `Sam's birthday` in one entry. The `special` description's example
+  name is `Sam's birthday`.
+- **`tests/test_payload.c`**: the same run replaces the old one in the
+  first calendar test; the bare-day-off check moved from `days[1]` to
+  `days[2]`, and the two-tags check reads the 20th. The all-three-tags
+  comment no longer names whose day off it is.
+- **`tests/test_feed.c`**: `CALENDAR_JSON`'s one day is 2027-01-20,
+  `Sam's birthday`.
+- **`sprints/025-calendar-feed-contract.md`**: the test summary no longer
+  ties a date to the birthday.
+
+Every case is kept: a worked holiday, a bare day off, a holiday taken off,
+one entry with a day off and a special, all inside the same window. Negative
+tests: pointing the bare-day check back at `days[1]` and changing the
+expected birthday name both fail `test_payload` (lines 1600 and 1606);
+moving `CALENDAR_JSON`'s day outside the window fails `test_feed` at 471.
+All restored; `just check` green.
+
+A grep for `Ken` beside a date found the rest are decision dates in work
+records ("Ken ruled on 2026-09-22"), not personal days, and were left alone.
+
 ## Not done
 
 - **Git history** still holds the old text. Rewriting it is Ken's call, raised
   by the overseer.
-- **Sprint 025's fixtures** break the same rule (real 2026-11-25 / 11-27 tags
-  and "Ken's birthday"). Outside this proposal's stated scope; raised for a
-  ruling on korg:5253 rather than folded in.

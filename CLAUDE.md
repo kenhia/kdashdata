@@ -250,8 +250,9 @@ most 16. libkdash reads them into `kdash_calendar_t.ranges`, and
 Sprint 035 (korg:5253, inserted into program korg:5246) took personal data
 back out of that addendum, code-free in behaviour: the schema examples,
 tests and prose now use a made-up range (2027-01-27..2027-02-05) and say
-"a vacation", because personal names and dates stay in korg and fixtures
-use made-up ones (korg WI 4664).
+"a vacation", and sprint 025's calendar fixtures got the same treatment,
+because personal names and dates stay in korg and fixtures use made-up
+ones (korg WI 4664).
 See `docs/architecture.md` (decisions
 CD-1…CD-34, open questions OQ-n), `contracts/rules.md`,
 `contracts/registry.md`, `include/kdash/kdash.h` for the consumer API, and

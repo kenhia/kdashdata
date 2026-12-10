@@ -1570,17 +1570,18 @@ int main(void) {
     "{\"ts\":1794643200.5,\"expected_refresh_s\":3600,"                        \
     "\"from\":\"2026-11-01\",\"to\":\"2027-02-12\","
 
-        /* This month as the program's acceptance names it: the 11th, a run of
-         * three days off, and the 27th carrying TWO tags in one entry. */
+        /* A worked holiday on the 11th, then a run of three days off: a
+         * holiday, a bare day off, and the 20th carrying TWO tags in one
+         * entry. Made-up dates (korg WI 4664). */
         CHECK(PARSE(kdash_parse_calendar,
                     CAL_HEAD "\"days\":["
                     "{\"date\":\"2026-11-11\",\"off\":false,"
                     "\"holiday\":\"Veterans Day\",\"short\":\"Veterans\"},"
-                    "{\"date\":\"2026-11-25\",\"off\":true},"
-                    "{\"date\":\"2026-11-26\",\"off\":true,"
-                    "\"holiday\":\"Thanksgiving\",\"short\":\"Thanksgiving\"},"
-                    "{\"date\":\"2026-11-27\",\"off\":true,"
-                    "\"special\":\"Ken's birthday\",\"short\":\"Bday\"}],"
+                    "{\"date\":\"2027-01-18\",\"off\":true,"
+                    "\"holiday\":\"Martin Luther King Jr. Day\",\"short\":\"MLK Day\"},"
+                    "{\"date\":\"2027-01-19\",\"off\":true},"
+                    "{\"date\":\"2027-01-20\",\"off\":true,"
+                    "\"special\":\"Sam's birthday\",\"short\":\"Bday\"}],"
                     "\"v\":1,\"unknown_future_field\":{\"x\":1}}",
                     &cal),
               "full calendar, with `v` and an unknown field ignored");
@@ -1596,15 +1597,15 @@ int main(void) {
                   cal.days[0].special[0] == '\0' &&
                   strcmp(cal.days[0].short_label, "Veterans") == 0,
               "a worked holiday: off false, named, no special");
-        CHECK(cal.days[1].off && cal.days[1].holiday[0] == '\0' &&
-                  cal.days[1].special[0] == '\0' &&
-                  cal.days[1].short_label[0] == '\0',
+        CHECK(cal.days[2].off && cal.days[2].holiday[0] == '\0' &&
+                  cal.days[2].special[0] == '\0' &&
+                  cal.days[2].short_label[0] == '\0',
               "a bare day off: absent strings read as empty");
 
-        const kdash_calendar_day_t *d = kdash_calendar_day(&cal, "2026-11-27");
-        CHECK(d && d->off && strcmp(d->special, "Ken's birthday") == 0 &&
+        const kdash_calendar_day_t *d = kdash_calendar_day(&cal, "2027-01-20");
+        CHECK(d && d->off && strcmp(d->special, "Sam's birthday") == 0 &&
                   strcmp(d->short_label, "Bday") == 0,
-              "the 27th is a day off AND a birthday, in one entry");
+              "the 20th is a day off AND a birthday, in one entry");
         CHECK(kdash_calendar_day(&cal, "2026-11-12") == NULL,
               "an untagged date inside the window has no entry");
         CHECK(kdash_calendar_covers(&cal, "2026-11-14"), "today is covered");
@@ -1617,7 +1618,7 @@ int main(void) {
         CHECK(kdash_calendar_day(&cal, "2027-03-01") == NULL,
               "and outside it there is no entry to find");
 
-        /* All three tags at once: an observed holiday Ken takes off, which is
+        /* All three tags at once: an observed holiday taken off, which is
          * also a special day, with one short label for the whole entry. */
         CHECK(PARSE(kdash_parse_calendar,
                     "{\"ts\":1783015200,\"expected_refresh_s\":3600,"
