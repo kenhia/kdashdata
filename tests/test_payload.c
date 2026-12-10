@@ -1746,6 +1746,197 @@ int main(void) {
                   kdash_calendar_day(NULL, "2026-11-14") == NULL &&
                   kdash_calendar_day(&cal, NULL) == NULL,
               "NULL in, false/NULL out");
+
+        /* ---- `ranges` (CD-30 addendum, sprint 034) ---- */
+
+        /* Today's publisher sends no `ranges`: the record reads exactly as
+         * before, with nothing to find. */
+        CHECK(PARSE(kdash_parse_calendar,
+                    CAL_HEAD "\"days\":[{\"date\":\"2026-11-26\",\"off\":true,"
+                    "\"holiday\":\"Thanksgiving\"}]}",
+                    &cal),
+              "a record without ranges");
+        CHECK(cal.days_count == 1 && cal.ranges_count == 0 &&
+                  cal.ranges_skipped == 0 && !cal.ranges_truncated &&
+                  kdash_calendar_range(&cal, "2026-12-24", NULL) == NULL,
+              "absent ranges: none, nothing skipped, nothing found");
+        CHECK(PARSE(kdash_parse_calendar,
+                    CAL_HEAD "\"days\":[],\"ranges\":[]}", &cal) &&
+                  cal.ranges_count == 0 && cal.ranges_skipped == 0,
+              "`[]` means none too");
+
+        /* January's view of Ken's vacation: the window starts on the 1st, and
+         * the range keeps its true start in December. */
+        CHECK(PARSE(kdash_parse_calendar,
+                    "{\"ts\":1798790400,\"expected_refresh_s\":3600,"
+                    "\"from\":\"2027-01-01\",\"to\":\"2027-04-01\","
+                    "\"days\":[{\"date\":\"2027-01-01\",\"off\":true,"
+                    "\"holiday\":\"New Year's Day\"}],"
+                    "\"ranges\":[{\"start\":\"2026-12-22\",\"end\":"
+                    "\"2027-01-01\",\"kind\":\"vacation\",\"label\":"
+                    "\"Vacation\",\"future\":1}]}",
+                    &cal),
+              "a range that starts before the window");
+        CHECK(cal.ranges_count == 1 && cal.ranges_skipped == 0 &&
+                  strcmp(cal.ranges[0].start, "2026-12-22") == 0 &&
+                  strcmp(cal.ranges[0].end, "2027-01-01") == 0 &&
+                  cal.ranges[0].kind == KDASH_CALENDAR_RANGE_VACATION &&
+                  strcmp(cal.ranges[0].label, "Vacation") == 0,
+              "kept whole, true dates, kind and label");
+        const kdash_calendar_range_t *r =
+            kdash_calendar_range(&cal, "2027-01-01", NULL);
+        CHECK(r == &cal.ranges[0], "the last day is inside (inclusive)");
+        CHECK(kdash_calendar_range(&cal, "2026-12-22", NULL) == &cal.ranges[0],
+              "the first day too, though it is before `from`");
+        CHECK(kdash_calendar_range(&cal, "2026-12-21", NULL) == NULL &&
+                  kdash_calendar_range(&cal, "2027-01-02", NULL) == NULL,
+              "the day either side is not");
+        CHECK(kdash_calendar_range(&cal, "2027-01-01", r) == NULL,
+              "and one range means no next one");
+
+        /* December's view, and an independence check: a range implies nothing
+         * about `off`, and adds no `days` entries. */
+        CHECK(PARSE(kdash_parse_calendar,
+                    "{\"ts\":1796112000,\"expected_refresh_s\":3600,"
+                    "\"from\":\"2026-12-01\",\"to\":\"2027-03-01\","
+                    "\"days\":[{\"date\":\"2026-12-25\",\"off\":true,"
+                    "\"holiday\":\"Christmas Day\"}],"
+                    "\"ranges\":[{\"start\":\"2026-12-22\",\"end\":"
+                    "\"2027-01-01\",\"kind\":\"vacation\"}]}",
+                    &cal),
+              "December, no label");
+        CHECK(cal.ranges_count == 1 && cal.ranges[0].label[0] == '\0' &&
+                  cal.days_count == 1 &&
+                  kdash_calendar_day(&cal, "2026-12-23") == NULL &&
+                  kdash_calendar_range(&cal, "2026-12-23", NULL) != NULL,
+              "an absent label is \"\"; the 23rd is in the range and untagged");
+
+        /* Overlap is allowed: each range is its own; the helper walks them. */
+        CHECK(PARSE(kdash_parse_calendar,
+                    "{\"ts\":1796112000,\"expected_refresh_s\":3600,"
+                    "\"from\":\"2026-12-01\",\"to\":\"2027-03-01\",\"days\":[],"
+                    "\"ranges\":["
+                    "{\"start\":\"2026-12-22\",\"end\":\"2027-01-01\","
+                    "\"kind\":\"vacation\",\"label\":\"Vacation\"},"
+                    "{\"start\":\"2026-12-30\",\"end\":\"2026-12-30\","
+                    "\"kind\":\"vacation\",\"label\":\"Ski day\"},"
+                    "{\"start\":\"2027-02-10\",\"end\":\"2027-02-12\","
+                    "\"kind\":\"vacation\"}]}",
+                    &cal),
+              "three ranges, two overlapping");
+        CHECK(cal.ranges_count == 3, "all three kept");
+        r = kdash_calendar_range(&cal, "2026-12-30", NULL);
+        CHECK(r == &cal.ranges[0], "the 30th: the first range first");
+        r = kdash_calendar_range(&cal, "2026-12-30", r);
+        CHECK(r == &cal.ranges[1] && strcmp(r->label, "Ski day") == 0,
+              "then the one-day range overlapping it");
+        CHECK(kdash_calendar_range(&cal, "2026-12-30", r) == NULL,
+              "then none");
+        CHECK(kdash_calendar_range(&cal, "2027-02-11", NULL) == &cal.ranges[2],
+              "a later range is found on its own");
+
+        /* Bad ranges are skipped and counted; the record and its days live. */
+        CHECK(PARSE(kdash_parse_calendar,
+                    CAL_HEAD "\"days\":[{\"date\":\"2026-11-26\",\"off\":true}],"
+                    "\"ranges\":["
+                    "{\"start\":\"2026-12-22\",\"end\":\"2027-01-01\"},"
+                    "{\"start\":\"2026-12-22\",\"end\":\"2027-01-01\","
+                    "\"kind\":\"sabbatical\"},"
+                    "{\"start\":\"2026-12-22\",\"end\":\"2027-01-01\","
+                    "\"kind\":7},"
+                    "{\"start\":\"2026-12-22\",\"end\":\"2027-01-01\","
+                    "\"kind\":\"vacation\",\"label\":null},"
+                    "{\"start\":\"2026-12-22\",\"end\":\"2027-01-01\","
+                    "\"kind\":\"vacation\",\"label\":\"\"},"
+                    "{\"start\":\"2026-12-22\",\"end\":\"2027-01-01\","
+                    "\"kind\":\"vacation\",\"label\":"
+                    "\"abcdefghijklmnopqrstuvwxyz012345\"},"
+                    "{\"start\":\"12/22/2026\",\"end\":\"2027-01-01\","
+                    "\"kind\":\"vacation\"},"
+                    "{\"end\":\"2027-01-01\",\"kind\":\"vacation\"},"
+                    "{\"start\":\"2027-01-01\",\"end\":\"2026-12-22\","
+                    "\"kind\":\"vacation\"},"
+                    "{\"start\":\"2026-09-01\",\"end\":\"2026-10-31\","
+                    "\"kind\":\"vacation\"},"
+                    "{\"start\":\"2027-02-13\",\"end\":\"2027-02-20\","
+                    "\"kind\":\"vacation\"},"
+                    "\"2026-12-22..2027-01-01\","
+                    "{\"start\":\"2026-10-20\",\"end\":\"2026-11-01\","
+                    "\"kind\":\"vacation\"},"
+                    "{\"start\":\"2027-02-12\",\"end\":\"2027-02-20\","
+                    "\"kind\":\"vacation\"}]}",
+                    &cal),
+              "a record with twelve bad ranges and two good ones");
+        CHECK(cal.days_count == 1 && cal.ranges_count == 2 &&
+                  cal.ranges_skipped == 12 &&
+                  strcmp(cal.ranges[0].start, "2026-10-20") == 0 &&
+                  strcmp(cal.ranges[1].start, "2027-02-12") == 0,
+              "only the two overlapping the window's ends kept, %d skipped",
+              cal.ranges_skipped);
+
+        /* A `ranges` that is not an array counts once; nothing else changes. */
+        CHECK(PARSE(kdash_parse_calendar,
+                    CAL_HEAD "\"days\":[{\"date\":\"2026-11-26\",\"off\":true}],"
+                    "\"ranges\":{\"start\":\"2026-12-22\"}}",
+                    &cal) &&
+                  cal.days_count == 1 && cal.ranges_count == 0 &&
+                  cal.ranges_skipped == 1,
+              "a non-array ranges is skipped once, the record kept");
+        CHECK(PARSE(kdash_parse_calendar,
+                    CAL_HEAD "\"days\":[],\"ranges\":null}", &cal) &&
+                  cal.ranges_skipped == 1,
+              "and null is not absence");
+
+        /* The label counts characters, as `holiday` does. */
+        CHECK(PARSE(kdash_parse_calendar,
+                    CAL_HEAD "\"days\":[],\"ranges\":["
+                    "{\"start\":\"2026-12-22\",\"end\":\"2027-01-01\","
+                    "\"kind\":\"vacation\",\"label\":"
+                    "\"ééééééééééééééééééééééééééééééé\"}]}",
+                    &cal) &&
+                  cal.ranges_count == 1 && strlen(cal.ranges[0].label) == 62,
+              "31 accented characters fit the label");
+
+        /* Over the cap: the EARLIEST 16 kept, as for days. */
+        {
+            static char big[8192];
+            int n = snprintf(big, sizeof(big),
+                             "{\"ts\":1794643200,\"expected_refresh_s\":3600,"
+                             "\"from\":\"2026-01-01\",\"to\":\"2026-12-31\","
+                             "\"days\":[],\"ranges\":[");
+            for (int i = 0; i < 20; i++)
+                n += snprintf(big + n, sizeof(big) - n,
+                              "%s{\"start\":\"2026-%02d-01\",\"end\":"
+                              "\"2026-%02d-05\",\"kind\":\"vacation\"}",
+                              i ? "," : "", 1 + i % 12, 1 + i % 12);
+            n += snprintf(big + n, sizeof(big) - n, "]}");
+            CHECK(PARSE(kdash_parse_calendar, big, &cal), "20 ranges parse");
+            CHECK(cal.ranges_count == KDASH_CALENDAR_RANGES_MAX &&
+                      cal.ranges_truncated && cal.ranges_skipped == 0,
+                  "16 kept and flagged");
+        }
+
+        /* The helper is NULL-safe, and refuses an `after` it did not give. */
+        kdash_calendar_range_t stray;
+        CHECK(kdash_calendar_range(NULL, "2026-12-24", NULL) == NULL &&
+                  kdash_calendar_range(&cal, NULL, NULL) == NULL &&
+                  kdash_calendar_range(&cal, "2026-01-02", &stray) == NULL,
+              "NULL in, NULL out; a foreign `after` finds nothing");
+        CHECK(kdash_calendar_range(&cal, "2026-01-02", NULL) == &cal.ranges[0],
+              "where the same date with no `after` is found");
+
+        /* The kind words round-trip; an unknown word is refused. */
+        kdash_calendar_range_kind_t k;
+        CHECK(kdash_calendar_range_kind_from_str("vacation", &k) &&
+                  k == KDASH_CALENDAR_RANGE_VACATION &&
+                  strcmp(kdash_calendar_range_kind_str(k), "vacation") == 0,
+              "vacation round-trips");
+        CHECK(!kdash_calendar_range_kind_from_str("Vacation", &k) &&
+                  !kdash_calendar_range_kind_from_str(NULL, &k) &&
+                  strcmp(kdash_calendar_range_kind_str(
+                             (kdash_calendar_range_kind_t)0),
+                         "unknown") == 0,
+              "case matters, NULL refused, an unset kind reads \"unknown\"");
 #undef CAL_HEAD
     }
 

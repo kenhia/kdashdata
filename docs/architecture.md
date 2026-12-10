@@ -1886,6 +1886,51 @@ arithmetic into every reader and turns a month boundary into a missing key.
 Also rejected: carrying weekends or every date with a tag set. That puts 120
 mostly empty entries on the wire for a card that knows what a Saturday is.
 
+### CD-30 addendum — Optional date ranges (sprint 034)
+
+kdashdata WI 5240, proposal korg:5243, slice 1 of program korg:5246. Ken asked
+on 2026-12-09 for one continuous border around his end-of-year vacation on the
+calendar card, and declined tagging those days as single days off. That is a
+different kind of marking from a per-day tag, so it gets its own field.
+
+The record may carry `ranges: [{start, end, kind, label?}, …]`. These were
+decided before the sprint and are not reopened here:
+
+- **Additive, not v2.** The top level is `additionalProperties: true`, so
+  every existing reader ignores the field, as CD-31's `provider` and `waits`
+  addenda did.
+- **True dates.** A range keeps its real `start` and `end`, and the publisher
+  lists every range that overlaps `[from, to]`. That is what lets January's
+  view know the border began in December; the reader clips with string
+  comparisons, so CD-30's no-arithmetic rule holds.
+- **Independent of `days`.** A range implies nothing about `off`.
+
+Decided in this sprint, as the overseer left to the leg:
+
+- **An unknown kind is skipped and counted,** not drawn as a neutral outline.
+  `kind` is a closed enum (`vacation`) in the schema, so a new kind is a
+  contract amendment, and an old reader that meets one counts it in
+  `ranges_skipped` — the same treatment as a malformed `days` entry. A
+  neutral outline would draw something nobody specified.
+- **Overlap is allowed.** Each range is drawn on its own. Forbidding it would
+  be a producer obligation the validator cannot check and that buys the card
+  nothing: it already has to draw two ranges that touch.
+- **At most 16 ranges,** the first kept past the cap, matching `days`'
+  earliest-kept rule. 16 is several years of vacations inside a 90-day
+  window. It adds 2,504 bytes to `kdash_calendar_t` (19,960 → 22,464), and
+  the full-cap record, with every label 31 astral characters as `\u` escape
+  pairs, is about 16.5 KB, well inside the 128 KB `VALUE_MAX`.
+- **A range must touch the window.** One wholly outside it contradicts the
+  record's statement of what it lists, so the reader skips and counts it, as
+  it does a day outside the window. An inverted range is skipped likewise.
+  A bad range never rejects the record: a decoration cannot blank the days.
+- **The helper walks, it does not pick.**
+  `kdash_calendar_range(cal, date, after)` returns the next range containing
+  `date`, so an overlap is visible to the card rather than hidden behind
+  "the first one wins". It is not gated on the window: a hit outside the
+  window is true, because the range carries its true dates, but a miss there
+  is unknown.
+
 ## CD-31 — `kdash:agents` carries activity stretches as bars, and a running bar reaches now only while the record is fresh (sprint 026)
 
 kdashdata WI 4693, slice 1 of program korg:4699. kpidash's row 3 gets a 4×1
