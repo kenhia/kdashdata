@@ -1889,7 +1889,7 @@ mostly empty entries on the wire for a card that knows what a Saturday is.
 ### CD-30 addendum — Optional date ranges (sprint 034)
 
 kdashdata WI 5240, proposal korg:5243, slice 1 of program korg:5246. Ken asked
-on 2026-12-09 for one continuous border around his end-of-year vacation on the
+on 2026-12-09 for one continuous border around a vacation on the
 calendar card, and declined tagging those days as single days off. That is a
 different kind of marking from a per-day tag, so it gets its own field.
 
@@ -1900,8 +1900,8 @@ decided before the sprint and are not reopened here:
   every existing reader ignores the field, as CD-31's `provider` and `waits`
   addenda did.
 - **True dates.** A range keeps its real `start` and `end`, and the publisher
-  lists every range that overlaps `[from, to]`. That is what lets January's
-  view know the border began in December; the reader clips with string
+  lists every range that overlaps `[from, to]`. That is what lets one
+  month's view know the border began in the month before; the reader clips with string
   comparisons, so CD-30's no-arithmetic rule holds.
 - **Independent of `days`.** A range implies nothing about `off`.
 

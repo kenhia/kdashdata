@@ -78,8 +78,8 @@ and left the spelling to this leg.
   - a calendar section in `kdash_dump`, which takes today in
     America/Los_Angeles
 - Tests:
-  - `test_payload`: this month's four tagged days, with the 27th's day off
-    and birthday in one entry; an entry with all three tags; an empty
+  - `test_payload`: four tagged days, one carrying a day off and a
+    birthday in one entry; an entry with all three tags; an empty
     `days`; inclusive window ends and the outside-window stale case; eleven
     kinds of bad entry skipped and counted beside one good one; 70 entries
     truncated to the earliest 64; seven record-level rejections; and NULL

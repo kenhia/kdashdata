@@ -793,7 +793,7 @@ typedef struct {
 } kdash_calendar_day_t;
 
 /* `ranges` (CD-30 addendum, sprint 034): a decoration drawn around a whole
- * run of dates, such as Ken's vacation. Independent of `days`: a date inside a
+ * run of dates, such as a vacation. Independent of `days`: a date inside a
  * range is not `off` unless its own entry says so. */
 #define KDASH_CALENDAR_RANGES_MAX 16 /* the schema's maxItems */
 

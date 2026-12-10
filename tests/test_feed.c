@@ -164,7 +164,7 @@ static const kdash_feed_io_t FAKE_IO = {
 #define CALENDAR_JSON                                                          \
     "{\"ts\":1794643200,\"expected_refresh_s\":3600,"                         \
     "\"from\":\"2026-11-01\",\"to\":\"2027-02-12\",\"days\":["               \
-    "{\"date\":\"2026-11-27\",\"off\":true,\"special\":\"Ken's birthday\"}]}"
+    "{\"date\":\"2027-01-20\",\"off\":true,\"special\":\"Sam's birthday\"}]}"
 
 /* src/kdash_feed.c's VALUE_MAX, which is private to that unit. A record at
  * every cap must come in under it, or the reader would truncate a live feed
