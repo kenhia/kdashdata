@@ -77,3 +77,16 @@ records ("Ken ruled on 2026-09-22"), not personal days, and were left alone.
 
 - **Git history** still holds the old text. Rewriting it is Ken's call, raised
   by the overseer.
+
+## Deployed
+
+kdashdata#36 was squash-merged as `45d5cbe` on 2026-12-10, on the karc ship
+turn of leg `kdashdata-c667bb`, under the overseer's clearance (korg:5253
+comment 5450, "Nothing needs deploying"). kai's checkout was pulled to `main`.
+
+`.sprint-deploy`'s `recipe: publish` ran and no-op'd: "nothing to publish:
+0.1.0-6381ec3 already in the store", because `publishers/rust/**` is
+unchanged. `recipe: deploy` was skipped on the clearance, as in sprints
+033 and 034: it would reinstall the same `kdash-pub`. No library behaviour
+changed, so no consumer pin needs to move. Per the clearance, korg:5244
+should vendor the schema from `45d5cbe` or later, not from `32f674a`.
