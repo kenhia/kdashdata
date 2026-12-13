@@ -121,3 +121,21 @@ Both found by the overseer's pre-ship review (korg:5406 comment 5617).
 
 - kpidash's lamp panel (WI 5405) is the reader, and it pins `lib/kdashdata`
   to this sprint's merge commit.
+
+## Deployed
+
+kdashdata#37 was squash-merged as **`2e7e502`** on 2026-12-13, on the karc
+ship turn of leg `kdashdata-11fb94`, under the overseer's clearance
+(korg:5406 comment 5620). kai's checkout was pulled to `main`. **`2e7e502` is
+the libkdash release that carries the parser**: kpidash 054 (korg:5408) pins
+`lib/kdashdata` to it, and WI 5402 names it.
+
+`.sprint-deploy`'s `recipe: publish` ran and no-op'd: "nothing to publish:
+0.1.0-6381ec3 already in the store", because `publishers/rust/**` is
+unchanged. `recipe: deploy` was dry-run (`just deploy --dry-run`). It
+resolved to that same `0.1.0-6381ec3` for kai, kubs0, cleo, komarchy, kimac
+and thrall (kbook2 and thrall-arch did not answer, which is allowed). So the
+real run was skipped, as in sprints 033–035: it would have reinstalled the
+identical binary. The library ships to consumers by pin, not by deploy.
+Live behaviour was already verified on the branch: `kdash_dump` read the
+live `kdash:signal:panel` through `kdash_signal_panel()`.
