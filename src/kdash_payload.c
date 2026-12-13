@@ -15,6 +15,7 @@
  */
 #include "kdash/kdash_payload.h"
 
+#include <float.h>
 #include <limits.h>
 #include <math.h>
 #include <stdio.h>
@@ -1988,6 +1989,11 @@ static bool sig_color(const cJSON *root, const char *field, uint32_t *out) {
     return parse_hex_color(s, out);
 }
 
+/* Finite, and representable as a float. */
+static bool sig_float_ok(double v) {
+    return isfinite(v) && fabs(v) <= FLT_MAX;
+}
+
 /* A finite number in [lo, hi]; `lo_open` makes the lower bound exclusive.
  * Absent is `absent_ok` (and *out 0): the contract's "every number absent
  * here is 0". */
@@ -2001,7 +2007,10 @@ static bool sig_num(const cJSON *root, const char *field, bool absent_ok,
     if (!cJSON_IsNumber(o))
         return false;
     double v = o->valuedouble;
-    if (!isfinite(v) || v > hi || (lo_open ? !(v > lo) : !(v >= lo)))
+    /* Past FLT_MAX the cast below is undefined (in practice infinity). Only
+     * w, at and gauge.of carry a schema maximum; every other scene number is
+     * unbounded in the schema, so the float range is the bound (sprint 036). */
+    if (!sig_float_ok(v) || v > hi || (lo_open ? !(v > lo) : !(v >= lo)))
         return false;
     *out = (float)v;
     return true;
@@ -2031,7 +2040,7 @@ static bool sig_points(const cJSON *item, int min, kdash_signal_panel_t *out,
     int i = 0;
     const cJSON *v = NULL;
     cJSON_ArrayForEach(v, arr) {
-        if (!cJSON_IsNumber(v) || !isfinite(v->valuedouble))
+        if (!cJSON_IsNumber(v) || !sig_float_ok(v->valuedouble))
             return false;
         out->nums[out->nums_count + i++] = (float)v->valuedouble;
     }
@@ -2170,13 +2179,18 @@ static bool sig_gauge(const cJSON *root, kdash_signal_panel_t *out) {
     const cJSON *g = cJSON_GetObjectItemCaseSensitive(root, "gauge");
     if (cJSON_IsNull(g))
         return true;
-    float at, of;
-    if (!cJSON_IsObject(g) || !sig_num(g, "at", false, 0, false, INFINITY, &at) ||
-        !sig_num(g, "of", false, 0, true, 100, &of))
+    /* Doubles end to end: `at` has no schema maximum, so it never passes
+     * through a float. It is clamped to `of` (<= 100) below. */
+    if (!cJSON_IsObject(g))
         return false;
-    /* Re-read as doubles: the float was only the range check. */
-    out->gauge_at = cJSON_GetObjectItemCaseSensitive(g, "at")->valuedouble;
-    out->gauge_of = cJSON_GetObjectItemCaseSensitive(g, "of")->valuedouble;
+    const cJSON *at = cJSON_GetObjectItemCaseSensitive(g, "at");
+    const cJSON *of = cJSON_GetObjectItemCaseSensitive(g, "of");
+    if (!cJSON_IsNumber(at) || !isfinite(at->valuedouble) ||
+        !(at->valuedouble >= 0) || !cJSON_IsNumber(of) ||
+        !(of->valuedouble > 0) || !(of->valuedouble <= 100))
+        return false;
+    out->gauge_at = at->valuedouble;
+    out->gauge_of = of->valuedouble;
     if (out->gauge_at > out->gauge_of) {
         out->gauge_at = out->gauge_of;
         out->gauge_clamped = true;

@@ -1136,7 +1136,9 @@ typedef struct {
  *
  * Below `scene.layers` nothing rejects the record. A layer that is not an
  * object, or whose `at`/`wrap`/`blink`/`x`/`y`/`vx`/`spin` is present but
- * not a finite number in range, is skipped with everything in it. A
+ * not a finite number in range, is skipped with everything in it. "In
+ * range" includes the float range: a scene number the schema leaves
+ * unbounded is refused past FLT_MAX, because it is stored as a float. A
  * primitive missing a required field, with one out of range, a `p` of the
  * wrong length or an ODD length (the second writer obligation), or a text
  * past 256 characters, is skipped. Both are counted. Past the caps the

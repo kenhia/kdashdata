@@ -88,16 +88,34 @@ the 16 KB check failed one; both restored.
 
 ## Cross-repo changes made
 
-- **the-signal `82aebe1`** on `main`, pushed and in sync with `origin/main`:
-  deleted `docs/kdash-signal-panel.schema.json` and pointed `docs/panel.md`'s
-  contract row at this repo's copy. Ken's ruling required it in this session.
+- **the-signal `82aebe1` and `ed1eb5a`** on `main`, pushed, and `git
+  status -sb` reads `## main...origin/main` with nothing modified:
+  `82aebe1` deleted `docs/kdash-signal-panel.schema.json`, and `ed1eb5a`
+  pointed `docs/panel.md`'s contract row at this repo's copy (see Repaired
+  in passing for why it took two commits). Ken's ruling required it in this session.
   the-signal's `just check` was green, and the commit went straight to `main`
   as `[skip ci]`, which is how that repo lands docs. The link resolves once
   this sprint merges.
 
 ## Repaired in passing
 
-Nothing.
+Both found by the overseer's pre-ship review (korg:5406 comment 5617).
+
+- **the-signal's link edit never landed.** `82aebe1` held only the
+  deletion: `git rm` staged it, and the `docs/panel.md` edit was left
+  unstaged, so the-signal's `main` named a file that no longer existed and
+  the clone was dirty. Committed and pushed as `ed1eb5a`; `status -sb` is
+  clean and level with origin.
+- **Scene numbers past float range.** `sig_num` and `sig_points` accepted
+  any finite double and cast it to `float`, which is undefined past
+  `FLT_MAX` (in practice infinity at the renderer). Only `w` (1..8), `at`
+  (0..1) and `gauge.of` (≤ 100) have a schema maximum. Every other scene
+  number (`p`, `x`, `y`, `vx`, `spin`, `wrap`, `blink`, `pitch`, `r`) is now
+  refused past `FLT_MAX`, and its primitive or layer is skipped and counted.
+  `gauge.at` (no schema maximum) no longer goes through a float at all: it
+  stays a double and is clamped to `of`. test_payload covers 1e300 in a
+  line, a ring, a text's pitch, a layer's wrap and a gauge, and 3.4e38 kept.
+  Removing the bound failed that test.
 
 ## Not done here
 

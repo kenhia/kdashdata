@@ -273,6 +273,23 @@ static void test_signal_panel(void) {
     CHECK(SIG_OK(NULL, "{\"lines\":[" LINE("0,0,1e999,1") "]}") &&
               sp.lines_count == 0 && sp.prims_skipped == 1,
           "a coordinate that overflows to infinity is skipped");
+    /* Finite as a double, past float range: casting it would be undefined.
+     * Unbounded fields (p, x, wrap, pitch, r) take FLT_MAX as their bound. */
+    CHECK(SIG_OK(NULL, "{\"lines\":[" LINE("0,0,1e300,1") "]},"
+                       "{\"rings\":[{\"c\":\"#29e0e6\",\"w\":2,\"x\":-1e300,"
+                       "\"y\":0,\"r\":1}]},"
+                       "{\"texts\":[{\"c\":\"#ffffff\",\"x\":0,\"y\":0,"
+                       "\"pitch\":1e39,\"s\":\"a\"}]},"
+                       "{\"wrap\":1e300},"
+                       "{\"dots\":[{\"c\":\"#ffffff\",\"r\":3.4e38,"
+                       "\"p\":[3.4e38,-3.4e38]}]}") &&
+              sp.lines_count == 0 && sp.rings_count == 0 && sp.texts_count == 0 &&
+              sp.prims_skipped == 3 && sp.layers_skipped == 1 &&
+              sp.layers_count == 4 && sp.dots_count == 1,
+          "numbers past FLT_MAX are skipped; 3.4e38, just inside, is kept");
+    CHECK(SIG_OK(sig_head("gauge", "{\"at\":1e300,\"of\":15}"), "") &&
+              sp.gauge_at == 15 && sp.gauge_clamped,
+          "a huge gauge `at` stays a double and clamps to `of`");
     CHECK(SIG_OK(NULL, "{\"lines\":[{\"c\":\"#29e0e6\",\"w\":9,\"p\":[0,0,1,1]}]}") &&
               sp.lines_count == 0 && sp.prims_skipped == 1,
           "a stroke wider than 8 is skipped");
