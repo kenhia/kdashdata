@@ -20,6 +20,7 @@
  *   kdash:panelshot:<host>                      exactly 3 segments
  *   kdash:korg:pulse                            one shared key
  *   kdash:klams:status                          one shared key
+ *   kdash:signal:panel                          one shared key
  *   claude:session:<host>:<sid>                 4 segments, last is opaque
  *   claude:limits                               one shared key
  *   claude:recent                               one shared key
@@ -64,6 +65,11 @@
 /* The agent-session timeline for the Agents card (CD-31). One fixed key; a v2
  * lands beside it as `kdash:agents:v2`. */
 #define KDASH_KEY_AGENTS "kdash:agents"
+
+/* the-signal's panel for kpidash's footer rotation (CD-35). One fixed key; a
+ * v2 lands beside it as `kdash:signal:v2:panel`. Not kdash:panel:{host}, which
+ * is a display-control command. */
+#define KDASH_KEY_SIGNAL_PANEL "kdash:signal:panel"
 
 /* The claude family (registry.md). Two of the three are single fixed keys, so
  * they are literals rather than grammars; only the session family is parsed. */

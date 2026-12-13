@@ -158,6 +158,10 @@ if(KDASH_BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
     target_link_libraries(test_keys kdash_core)
     target_link_libraries(test_freshness kdash_core)
     target_link_libraries(test_payload kdash_core)
+    # test_payload also parses a schema's own `examples` (sprint 036), so the C
+    # parser is held to accept every record the contract says is valid.
+    target_compile_definitions(test_payload PRIVATE
+        KDASH_SCHEMA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/contracts/schemas")
     # ...and the endpoint tests exercise the pure half of a unit that also
     # holds sockets, so they link the full library. They make no connection:
     # the socket path is verified live against khlenv, not in ctest.

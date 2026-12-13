@@ -2201,6 +2201,78 @@ turn held there. That is the condition this decision set for writing
   The schema's `status` description and the registry carry the detail. No
   field, enum or bound changed, so the schema stays v1.
 
+## CD-35 — A record may carry drawing primitives: `kdash:signal:panel`, words finished and a scene the reader draws without knowing what it is (sprint 036)
+
+kdashdata WI 5402, in program korg:5409. the-signal (a game running on
+kubsdb) has a panel in kpidash's footer rotation. Its writer shipped first,
+in the-signal sprint 004 (korg:5390), and was live on central before this
+contract existed, so the key was off-contract for a few hours. The contract
+is [`kdash-signal-panel`](../contracts/schemas/kdash-signal-panel.schema.json),
+with a section in the [registry](../contracts/registry.md).
+
+What is new here, and why it gets a number: every earlier feed carries
+**data**, and the reader decides how it looks. This record also carries
+**drawing primitives** — lines, rings, dots and texts in moving layers — and
+the reader decides nothing about what they depict. That raises questions no
+earlier decision answered.
+
+1. **Why primitives at all.** The picture changes with every act of the game.
+   If kpidash drew each act from data, every act would be a kpidash release,
+   and the game would be blocked on a dashboard. With a scene the next act is
+   a function in the-signal's `panel.rs` and nothing else. The cost is that
+   the vocabulary is fixed: no perspective, and nothing that changes faster
+   than the feed. A new primitive is an optional field, which readers skip
+   until they learn it (rules.md, additive evolution).
+2. **The words stay data.** The header, headline, ruler and log line arrive
+   finished ("15.8 years"), and the reader only lays them out for the width
+   it has. They are the half that must read from across the room, and layout
+   is the reader's job.
+3. **Limits are contract, and the record has a byte limit.** 32 layers, 16 of
+   each primitive per layer, 128 numbers per `p`, 256 characters per text,
+   and 16 KB per record. The byte limit is what makes a C reader cheap: it
+   bounds the total numbers (each takes at least two bytes of JSON) and the
+   total text, so the parsed scene fits fixed pools instead of every cap
+   multiplied out. Every cap as a fixed array would be over 1 MB
+   (32 × 16 × 128 floats for lines alone is 256 KB). With pools it is one
+   struct of **90,312 bytes** on x86_64 and aarch64, measured for the Pi;
+   the densest record the limit allows, 7,168 numbers in 16,162 bytes, fits
+   the 8,192-number pool (test_payload). A record over 16 KB is rejected as
+   off-contract — the reader's `VALUE_MAX` (128 KB) would otherwise accept it.
+4. **Two obligations the validator cannot check** (CD-24 has no arithmetic):
+   `gauge.at <= gauge.of`, and an even length for every `p`. The reader does
+   not trust either. It clamps `at` to `of` (`gauge_clamped`) and skips a
+   primitive with an odd `p`, so a writer bug is drawn safely rather than
+   read past the end of a ruler or a coordinate list.
+
+Three rulings with alternatives:
+
+- **libkdash parses the scene** (Ken, 2026-12-12, proposal korg:5406 comment
+  5609). The alternative was a contract only, with kpidash parsing the scene
+  itself. That would have been faster here and the first feed kpidash parsed
+  outside libkdash; the limits are contract, and a parser that enforces them
+  belongs beside the schema.
+- **Fixed pools, not a caller arena or a visitor callback.** An arena would
+  make every caller size and own a buffer for a bound the contract already
+  fixes. A visitor would draw before the record had been checked whole, so a
+  record rejected at its last field would already be half on screen. One
+  fixed struct, held statically, is the shape every other reader here has.
+- **Rejection stops at `scene.layers`.** A bad top-level field rejects the
+  record, as everywhere. Below it, a malformed layer or primitive is skipped
+  and counted, and past a cap the first entries are kept and flagged —
+  CD-28's "truncate and flag, do not reject", because one bad dot is not a
+  reason to blank the panel. Past 32 layers the **first** are kept, which
+  are the rearmost, so it is the frontmost that are lost. Keeping the last
+  instead would drop the background a front layer is drawn over, and no
+  choice is right for every scene; first-kept is what every other list here
+  does, the writer sends a handful, and `layers_truncated` says when it
+  happened.
+
+Staleness is CD-28's: the writer declares `expected_refresh_s` (15 s) and the
+reader calls `kdash_cadence_stale()`. A stale record is drawn still and dim,
+with NO SIGNAL in the header, and never blanked. The key is in the `kdash`
+namespace, so neither publisher allowlist changed; the writer does not use
+`kdash-pub` anyway.
+
 ## Open questions
 
 - **OQ-2 — Redis ACL writer/reader split** (see CD-2).

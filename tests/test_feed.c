@@ -166,6 +166,17 @@ static const kdash_feed_io_t FAKE_IO = {
     "\"from\":\"2026-11-01\",\"to\":\"2027-02-12\",\"days\":["               \
     "{\"date\":\"2027-01-20\",\"off\":true,\"special\":\"Sam's birthday\"}]}"
 
+#define SIGNAL_JSON                                                            \
+    "{\"ts\":1797142232.8,\"expected_refresh_s\":15,\"title\":\"Quiet\","   \
+    "\"accent\":\"#29e0e6\",\"act\":\"\",\"waiting\":0,"                   \
+    "\"headline\":{\"label\":\"\",\"value\":\"\",\"note\":\"\"},"          \
+    "\"gauge\":null,\"log\":null,\"scene\":{\"id\":\"q\",\"redraw_ms\":250," \
+    "\"layers\":[{\"rings\":[{\"c\":\"#29e0e6\",\"w\":2,\"x\":0,\"y\":0,"  \
+    "\"r\":11}]}]}}"
+
+/* The signal panel is ~90 KB: static, never on the stack. */
+static kdash_signal_panel_t sig;
+
 /* src/kdash_feed.c's VALUE_MAX, which is private to that unit. A record at
  * every cap must come in under it, or the reader would truncate a live feed
  * into invalid JSON and call it ABSENT. */
@@ -626,6 +637,50 @@ int main(void) {
                   ag.bars[95].waits_count == KDASH_AGENTS_WAITS_MAX &&
                   ag.waits_skipped == 0 && !ag.waits_truncated,
               "with every bar, every string and every wait whole");
+    }
+
+    /* ---- kdash:signal:panel (CD-35): one fixed key, one GET ---- */
+
+    arm(NULL, 0, 0);
+    fake.value = SIGNAL_JSON;
+    memset(&sig, POISON, sizeof(sig));
+    CHECK(kdash_signal_panel(c, &sig) == KDASH_OK, "signal panel reads");
+    CHECK(strcmp(fake.last_key, "kdash:signal:panel") == 0,
+          "from kdash:signal:panel, got \"%s\"", fake.last_key);
+    CHECK(sig.layers_count == 1 && sig.rings_count == 1 && sig.rings[0].r == 11,
+          "and parses");
+
+    arm(NULL, 1, 0);
+    fake.value = SIGNAL_JSON;
+    memset(&sig, POISON, sizeof(sig));
+    CHECK(kdash_signal_panel(c, &sig) == KDASH_UNAVAIL,
+          "signal panel: an unreachable endpoint is UNAVAIL");
+    CHECK(all_zero(&sig, sizeof(sig)), "and out is zeroed");
+
+    arm(NULL, 0, 1);
+    fake.value = SIGNAL_JSON;
+    memset(&sig, POISON, sizeof(sig));
+    CHECK(kdash_signal_panel(c, &sig) == KDASH_ABSENT,
+          "signal panel: no writer yet is ABSENT");
+    CHECK(all_zero(&sig, sizeof(sig)), "and out is zeroed");
+
+    /* Past the contract's 16 KB the record is off-contract: ABSENT, not a
+     * truncated parse. Padding keeps it otherwise valid JSON. */
+    {
+        static char big[KDASH_SIGNAL_RECORD_MAX + 64];
+        size_t n = strlen(SIGNAL_JSON);
+        memset(big, ' ', sizeof(big) - 1);
+        big[sizeof(big) - 1] = '\0';
+        memcpy(big, SIGNAL_JSON, n);
+        arm(NULL, 0, 0);
+        fake.value = big;
+        memset(&sig, POISON, sizeof(sig));
+        CHECK(kdash_signal_panel(c, &sig) == KDASH_ABSENT,
+              "a signal panel over 16 KB is ABSENT");
+        CHECK(all_zero(&sig, sizeof(sig)), "and out is zeroed");
+        CHECK(KDASH_SIGNAL_RECORD_MAX < FEED_VALUE_MAX,
+              "the contract's limit sits under VALUE_MAX, so the clamp never "
+              "cuts a valid record");
     }
 
     /* ---- putting it back ---- */

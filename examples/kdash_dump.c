@@ -482,6 +482,44 @@ static void dump_agents(kdash_conn_t *c, long long now) {
     }
 }
 
+/* the-signal's panel (CD-35): the words, and the scene's shape -- layers and
+ * how many of each primitive. Drawing it is kpidash's job. */
+static void dump_signal(kdash_conn_t *c, long long now) {
+    printf("\n== signal panel (kdash:signal:panel) ==\n");
+
+    static kdash_signal_panel_t sp; /* ~90 KB */
+    switch (kdash_signal_panel(c, &sp)) {
+    case KDASH_UNAVAIL:
+        printf("  unavailable\n");
+        return;
+    case KDASH_ABSENT:
+        printf("  no record\n");
+        return;
+    case KDASH_OK:
+        break;
+    }
+    printf("  %s  #%06x  %s  waiting=%d%s\n", sp.title, (unsigned)sp.accent,
+           sp.act, sp.waiting,
+           kdash_cadence_stale(sp.ts, sp.expected_refresh_s, now,
+                               KDASH_CADENCE_GRACE_S)
+               ? "  [stale]"
+               : "");
+    if (sp.headline_label[0] || sp.headline_value[0])
+        printf("  %s %s  %s\n", sp.headline_label, sp.headline_value,
+               sp.headline_note);
+    if (sp.has_gauge)
+        printf("  gauge %.2f of %.0f%s\n", sp.gauge_at, sp.gauge_of,
+               sp.gauge_clamped ? "  [clamped]" : "");
+    if (sp.has_log)
+        printf("  log [%s] %s\n", sp.log_kind, sp.log_text);
+    printf("  scene %s every %d ms: %d layer(s), %d skipped%s; %d line(s), "
+           "%d ring(s), %d dot list(s), %d text(s); %d primitive(s) skipped%s\n",
+           sp.scene_id, sp.redraw_ms, sp.layers_count, sp.layers_skipped,
+           sp.layers_truncated ? " [truncated]" : "", sp.lines_count,
+           sp.rings_count, sp.dots_count, sp.texts_count, sp.prims_skipped,
+           sp.prims_truncated ? " [truncated]" : "");
+}
+
 int main(int argc, char **argv) {
     kdash_conn_opts_t opts = {.app = "kdash-dump"}; /* .stem NULL -> central */
     if (argc > 1)
@@ -510,6 +548,7 @@ int main(int argc, char **argv) {
     dump_status(c, now);
     dump_calendar(c, now);
     dump_agents(c, now);
+    dump_signal(c, now);
     dump_claude(cc, now);
 
     /* A dashboard would render "unavailable" here and carry on; a CLI can be

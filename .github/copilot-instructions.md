@@ -253,11 +253,21 @@ tests and prose now use a made-up range (2027-01-27..2027-02-05) and say
 "a vacation", and sprint 025's calendar fixtures got the same treatment,
 because personal names and dates stay in korg and fixtures use made-up
 ones (korg WI 4664).
+Sprint 036 (korg:5406, program korg:5409) contracted the-signal's panel,
+`kdash:signal:panel` v1, with code: finished words plus a `scene` of lines,
+rings, dots and texts in moving layers, the first record that carries
+drawing primitives (CD-35). Limits are contract, 16 KB per record included,
+and the parser enforces that limit so the scene fits fixed pools:
+`kdash_parse_signal_panel()` and `kdash_signal_panel()`, one 90,312-byte
+struct. A bad top-level field rejects the record; a bad layer or primitive
+is skipped and counted. the-signal's draft copy is gone (the-signal
+`82aebe1`).
 See `docs/architecture.md` (decisions
-CD-1…CD-34, open questions OQ-n), `contracts/rules.md`,
+CD-1…CD-35, open questions OQ-n), `contracts/rules.md`,
 `contracts/registry.md`, `include/kdash/kdash.h` for the consumer API, and
 `publishers/README.md` for the publish side and the version-and-skip rule.
-Next: korg stores tagged ranges and publishes `ranges` (korg:5244), then
+Next: kpidash's lamp panel draws `kdash:signal:panel` (kpidash WI 5405);
+korg stores tagged ranges and publishes `ranges` (korg:5244), then
 kpidash's calendar card draws the border (korg:5245); kpidash's service card draws the multi-line fields (korg:4853), then
 argus publishes them (korg:4854); ksitrep's activity spans and `kdash:agents` publisher (korg:4697) and
 kpidash's Agents card (korg:4698); kpidash's producer and card for the network feed

@@ -17,7 +17,10 @@
  * every string at its bound and 8 waits each (sprint 033) — at about 85 KB
  * when every name is 31 astral characters written as `\u` escape pairs
  * (CD-31). Before waits it was about 55 KB, and 64 KB was enough. A kdash:calendar at every cap is about 9.4 KB (CD-30) and a
- * kdash:korg:pulse about 3 KB (CD-28); all measured in test_feed. This is a
+ * kdash:korg:pulse about 3 KB (CD-28); all measured in test_feed. A
+ * kdash:signal:panel is at most 16 KB by contract (CD-35) -- live records run
+ * 0.4 to 5 KB, 2.3 KB measured on 2026-12-13 -- and its parser refuses
+ * anything longer, so a clamp here never truncates one into a parse. This is a
  * clamp on a reply hiredis has already allocated, not a buffer. */
 #define VALUE_MAX 131072
 
@@ -560,6 +563,15 @@ static bool parse_agents_v(const char *j, size_t n, void *out) {
 
 kdash_status_t kdash_agents(kdash_conn_t *c, kdash_agents_t *out) {
     return get_fixed_json(c, KDASH_KEY_AGENTS, parse_agents_v, out,
+                          sizeof(*out));
+}
+
+static bool parse_signal_panel_v(const char *j, size_t n, void *out) {
+    return kdash_parse_signal_panel(j, n, out);
+}
+
+kdash_status_t kdash_signal_panel(kdash_conn_t *c, kdash_signal_panel_t *out) {
+    return get_fixed_json(c, KDASH_KEY_SIGNAL_PANEL, parse_signal_panel_v, out,
                           sizeof(*out));
 }
 

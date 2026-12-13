@@ -10,12 +10,420 @@
  * subtly differently.
  */
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
+#include "cJSON.h"
 #include "check.h"
 #include "kdash/kdash_payload.h"
 
 #define PARSE(fn, json, out) fn((json), strlen(json), (out))
+
+/* ---- kdash:signal:panel (CD-35) ------------------------------------------ */
+
+/* The struct is ~90 KB: never on the stack. */
+static kdash_signal_panel_t sp;
+static char sig_buf[KDASH_SIGNAL_RECORD_MAX * 2];
+
+/* A whole file, NUL-terminated, or NULL. The caller frees it. */
+static char *slurp(const char *path) {
+    FILE *f = fopen(path, "rb");
+    if (!f)
+        return NULL;
+    fseek(f, 0, SEEK_END);
+    long n = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    char *buf = n >= 0 ? malloc((size_t)n + 1) : NULL;
+    if (buf && fread(buf, 1, (size_t)n, f) != (size_t)n) {
+        free(buf);
+        buf = NULL;
+    }
+    if (buf)
+        buf[n] = '\0';
+    fclose(f);
+    return buf;
+}
+
+/* A record from its variable parts. `head` overrides the top-level fields
+ * before `scene` (NULL = a valid default), and `layers` is the inside of the
+ * layers array. */
+static const char *sig_rec(const char *head, const char *layers) {
+    snprintf(sig_buf, sizeof(sig_buf),
+             "{%s,\"scene\":{\"id\":\"q\",\"redraw_ms\":250,\"layers\":[%s]}}",
+             head ? head
+                  : "\"ts\":1797142232.8,\"expected_refresh_s\":15,"
+                    "\"title\":\"Quiet\",\"accent\":\"#29e0e6\",\"act\":\"\","
+                    "\"waiting\":0,\"headline\":{\"label\":\"\",\"value\":\"\","
+                    "\"note\":\"\"},\"gauge\":null,\"log\":null",
+             layers);
+    return sig_buf;
+}
+
+/* The default head with one field replaced (or removed, when `with` is ""). */
+static const char *sig_head(const char *field, const char *with) {
+    static const char *fields[][2] = {
+        {"ts", "1797142232.8"},      {"expected_refresh_s", "15"},
+        {"title", "\"Quiet\""},       {"accent", "\"#29e0e6\""},
+        {"act", "\"\""},              {"waiting", "0"},
+        {"headline", "{\"label\":\"\",\"value\":\"\",\"note\":\"\"}"},
+        {"gauge", "null"},            {"log", "null"},
+    };
+    static char head[4096];
+    size_t n = 0;
+    head[0] = '\0';
+    for (size_t i = 0; i < sizeof(fields) / sizeof(fields[0]); i++) {
+        const char *v = strcmp(fields[i][0], field) == 0 ? with : fields[i][1];
+        if (!*v)
+            continue;
+        n += (size_t)snprintf(head + n, sizeof(head) - n, "%s\"%s\":%s",
+                              n ? "," : "", fields[i][0], v);
+    }
+    return head;
+}
+
+#define SIG_OK(head, layers)                                                   \
+    PARSE(kdash_parse_signal_panel, sig_rec((head), (layers)), &sp)
+#define LINE(p) "{\"c\":\"#29e0e6\",\"w\":2,\"p\":[" p "]}"
+#define RING    "{\"c\":\"#29e0e6\",\"w\":2,\"x\":0,\"y\":0,\"r\":11}"
+
+static void test_signal_panel(void) {
+    /* Every record the schema says is valid, the parser takes -- read from
+     * the schema file itself, so a new example is a new test case. */
+    char *schema = slurp(KDASH_SCHEMA_DIR "/kdash-signal-panel.schema.json");
+    CHECK(schema != NULL, "the signal-panel schema file reads");
+    cJSON *root = schema ? cJSON_Parse(schema) : NULL;
+    const cJSON *ex = cJSON_GetObjectItemCaseSensitive(root, "examples");
+    CHECK(cJSON_GetArraySize(ex) >= 3, "and carries at least three examples");
+    int i = 0;
+    const cJSON *e = NULL;
+    cJSON_ArrayForEach(e, ex) {
+        char *rec = cJSON_PrintUnformatted(e);
+        CHECK(rec && PARSE(kdash_parse_signal_panel, rec, &sp),
+              "schema example %d parses", i);
+        CHECK(sp.layers_skipped == 0 && sp.prims_skipped == 0 &&
+                  !sp.layers_truncated && !sp.prims_truncated,
+              "schema example %d parses with nothing skipped", i);
+        if (i == 0) {
+            const kdash_signal_layer_t *a = &sp.layers[0];
+            const kdash_signal_line_t *l = &sp.lines[a->line_first];
+            CHECK(sp.layers_count == 1 && a->vx == -32 && a->wrap == 900 &&
+                      a->line_count == 1 && l->p_points == 8 && l->glow &&
+                      !l->close && kdash_signal_points(&sp, l->p_first)[15] == 60,
+                  "example 0: one drifting layer with an 8-point line");
+            CHECK(!sp.has_gauge && sp.has_log &&
+                      strcmp(sp.log_kind, "ai") == 0 && sp.accent == 0x29e0e6,
+                  "example 0: no gauge, an `ai` log line");
+        }
+        if (i == 1) {
+            CHECK(sp.texts_count == 10 && sp.layers[0].text_count == 10 &&
+                      strlen(kdash_signal_text(&sp, &sp.texts[0])) == 128 &&
+                      sp.texts[0].s_len == 128 && sp.texts[0].pitch == 16,
+                  "example 1: ten 128-character texts");
+            CHECK(strcmp(sp.act, "ACT 1 \xc2\xb7 a homelab rack") == 0,
+                  "a multi-byte character survives");
+        }
+        if (i == 2) {
+            const kdash_signal_layer_t *a = &sp.layers[0], *b = &sp.layers[1];
+            CHECK(sp.layers_count == 2 && sp.lines_count == 1 &&
+                      sp.rings_count == 1 && sp.dots_count == 1,
+                  "example 2: two layers, a line, a ring, a dot list");
+            CHECK(a->x == 40 && a->y == 60 && a->vx == -12 && a->wrap == 2048 &&
+                      a->spin == 20 && a->at == 0,
+                  "layer 0's motion, an absent `at` reading 0");
+            CHECK(b->at == 0.5f && b->blink == 0.8f && b->wrap == 0,
+                  "layer 1 blinks at half width and does not wrap");
+            const kdash_signal_line_t *l = &sp.lines[a->line_first];
+            const float *pt = kdash_signal_points(&sp, l->p_first);
+            CHECK(l->close && l->glow && l->p_points == 4 && l->c == 0xff9a2e &&
+                      pt && pt[0] == 20 && pt[7] == -21,
+                  "the closed glowing line keeps its four points");
+            const kdash_signal_ring_t *r = &sp.rings[b->ring_first];
+            CHECK(r->r == 11 && r->c == 0x29e0e6 && !r->glow,
+                  "the ring keeps its radius and colour");
+            const kdash_signal_dot_t *d = &sp.dots[b->dot_first];
+            CHECK(d->p_points == 2 && kdash_signal_points(&sp, d->p_first)[2] == 30,
+                  "the dot list keeps two points");
+            CHECK(sp.has_gauge && sp.gauge_at == 11.55 && sp.gauge_of == 15 &&
+                      !sp.gauge_clamped,
+                  "the gauge reads as sent");
+            CHECK(sp.waiting == 2 && strcmp(sp.headline_value, "83 min") == 0 &&
+                      strcmp(sp.scene_id, "sketch") == 0 && sp.redraw_ms == 100,
+                  "waiting, the headline and the scene head");
+        }
+        free(rec);
+        i++;
+    }
+    cJSON_Delete(root);
+    free(schema);
+
+    /* ---- the head: anything wrong here rejects the record ---- */
+    CHECK(SIG_OK(NULL, ""), "a minimal record parses; no layers is a statement");
+    CHECK(!sp.has_gauge && !sp.has_log && sp.gauge_at == 0 && sp.log_kind[0] == 0,
+          "null gauge and log read as absent");
+    CHECK(!SIG_OK(sig_head("ts", "1797142232820.1"), ""),
+          "a millisecond ts rejects");
+    CHECK(sp.ts == 0 && sp.title[0] == 0 && sp.layers_count == 0,
+          "and the rejected record is zeroed");
+    CHECK(!SIG_OK(sig_head("expected_refresh_s", ""), ""),
+          "a missing cadence rejects");
+    CHECK(!SIG_OK(sig_head("waiting", "true"), ""), "a boolean `waiting` rejects");
+    CHECK(!SIG_OK(sig_head("waiting", "1.5"), ""), "a fractional `waiting` rejects");
+    CHECK(!SIG_OK(sig_head("accent", "\"cyan\""), ""), "a colour name rejects");
+    CHECK(!SIG_OK(sig_head("accent", "\"#29E0E6\""), ""),
+          "upper-case hex rejects: the pattern is lower case");
+    CHECK(!SIG_OK(sig_head("gauge", ""), ""),
+          "an absent gauge rejects: null is the way to say none");
+    CHECK(!SIG_OK(sig_head("log", ""), ""), "an absent log rejects");
+    CHECK(!SIG_OK(sig_head("headline", ""), ""), "an absent headline rejects");
+    CHECK(!SIG_OK(sig_head("headline", "{\"label\":\"\",\"value\":\"\"}"), ""),
+          "a headline without its note rejects");
+    CHECK(!SIG_OK(sig_head("title",
+                           "\"12345678901234567890123456789012345678901\""), ""),
+          "a 41-character title rejects");
+    /* 40 two-byte characters: the bound is characters, not bytes. */
+    CHECK(SIG_OK(sig_head("title", "\""
+                                   "\xc2\xb7\xc2\xb7\xc2\xb7\xc2\xb7\xc2\xb7"
+                                   "\xc2\xb7\xc2\xb7\xc2\xb7\xc2\xb7\xc2\xb7"
+                                   "\xc2\xb7\xc2\xb7\xc2\xb7\xc2\xb7\xc2\xb7"
+                                   "\xc2\xb7\xc2\xb7\xc2\xb7\xc2\xb7\xc2\xb7"
+                                   "\xc2\xb7\xc2\xb7\xc2\xb7\xc2\xb7\xc2\xb7"
+                                   "\xc2\xb7\xc2\xb7\xc2\xb7\xc2\xb7\xc2\xb7"
+                                   "\xc2\xb7\xc2\xb7\xc2\xb7\xc2\xb7\xc2\xb7"
+                                   "\xc2\xb7\xc2\xb7\xc2\xb7\xc2\xb7\xc2\xb7\""),
+                 ""),
+          "a 40-character title of 80 bytes parses");
+    CHECK(!SIG_OK(sig_head("gauge", "{\"at\":1,\"of\":101}"), ""),
+          "a ruler longer than 100 rejects");
+    CHECK(!SIG_OK(sig_head("gauge", "{\"at\":1,\"of\":0}"), ""),
+          "a ruler of 0 rejects");
+    CHECK(!SIG_OK(sig_head("gauge", "{\"at\":-1,\"of\":15}"), ""),
+          "a negative `at` rejects");
+    CHECK(SIG_OK(sig_head("gauge", "{\"at\":20,\"of\":15}"), ""),
+          "at > of is a writer obligation, not a rejection");
+    CHECK(sp.has_gauge && sp.gauge_at == 15 && sp.gauge_clamped,
+          "and the reader clamps `at` to the ruler's end");
+    CHECK(!SIG_OK(sig_head("log", "{\"kind\":\"\",\"text\":\"x\"}"), ""),
+          "an empty log kind rejects");
+    CHECK(SIG_OK(sig_head("log", "{\"kind\":\"weird\",\"text\":\"\"}"), "") &&
+              sp.has_log && strcmp(sp.log_kind, "weird") == 0,
+          "an unknown log kind is kept for the reader to mute");
+    CHECK(!PARSE(kdash_parse_signal_panel,
+                 "{\"ts\":1,\"expected_refresh_s\":15,\"title\":\"\","
+                 "\"accent\":\"#29e0e6\",\"act\":\"\",\"waiting\":0,"
+                 "\"headline\":{\"label\":\"\",\"value\":\"\",\"note\":\"\"},"
+                 "\"gauge\":null,\"log\":null,"
+                 "\"scene\":{\"id\":\"q\",\"redraw_ms\":49,\"layers\":[]}}",
+                 &sp),
+          "a redraw faster than 50 ms rejects");
+    CHECK(!PARSE(kdash_parse_signal_panel,
+                 "{\"ts\":1,\"expected_refresh_s\":15,\"title\":\"\","
+                 "\"accent\":\"#29e0e6\",\"act\":\"\",\"waiting\":0,"
+                 "\"headline\":{\"label\":\"\",\"value\":\"\",\"note\":\"\"},"
+                 "\"gauge\":null,\"log\":null,"
+                 "\"scene\":{\"id\":\"\",\"redraw_ms\":250,\"layers\":[]}}",
+                 &sp),
+          "an empty scene id rejects");
+    CHECK(!PARSE(kdash_parse_signal_panel,
+                 "{\"ts\":1,\"expected_refresh_s\":15,\"title\":\"\","
+                 "\"accent\":\"#29e0e6\",\"act\":\"\",\"waiting\":0,"
+                 "\"headline\":{\"label\":\"\",\"value\":\"\",\"note\":\"\"},"
+                 "\"gauge\":null,\"log\":null,"
+                 "\"scene\":{\"id\":\"q\",\"redraw_ms\":250}}",
+                 &sp),
+          "a scene without layers rejects");
+    CHECK(SIG_OK(NULL, "") && PARSE(kdash_parse_signal_panel,
+                                    "[1,2,3]", &sp) == false,
+          "a JSON array is not a record");
+    CHECK(SIG_OK(sig_head("act", "\"\",\"v\":2,\"future\":{\"x\":[1]}"), "{\"z\":1,"
+                 "\"rings\":[{\"c\":\"#29e0e6\",\"w\":2,\"x\":0,\"y\":0,\"r\":1,"
+                 "\"dash\":true}]}") &&
+              sp.rings_count == 1 && sp.prims_skipped == 0,
+          "an unknown top-level field is ignored (additive evolution)");
+
+    /* ---- below the layers nothing rejects: skip, count, keep the rest ---- */
+    CHECK(SIG_OK(NULL, "{\"lines\":[" LINE("1") "]}"),
+          "the schema's one-number line still leaves a drawable record");
+    CHECK(sp.layers_count == 1 && sp.lines_count == 0 && sp.prims_skipped == 1 &&
+              sp.nums_count == 0,
+          "and that line is skipped and counted, leaving no numbers behind");
+    CHECK(SIG_OK(NULL, "{\"lines\":[" LINE("0,0,10,10") "," LINE("0,0,10,10,5") ","
+                       LINE("1,2,3,4,5,6") "]}"),
+          "an odd-length line among good ones");
+    CHECK(sp.lines_count == 2 && sp.prims_skipped == 1 && sp.nums_count == 10 &&
+              sp.layers[0].line_count == 2 &&
+              kdash_signal_points(&sp, sp.lines[1].p_first)[0] == 1,
+          "is skipped, and the next line's numbers follow on cleanly");
+    {
+        char p[2048];
+        size_t n = 0;
+        for (int k = 0; k < 130; k++)
+            n += (size_t)snprintf(p + n, sizeof(p) - n, "%s%d", k ? "," : "", k);
+        char layer[2400];
+        snprintf(layer, sizeof(layer), "{\"lines\":[" LINE("%s") "]}", p);
+        CHECK(SIG_OK(NULL, layer) && sp.lines_count == 0 && sp.prims_skipped == 1,
+              "a line of 65 points is skipped");
+        n = 0;
+        for (int k = 0; k < 128; k++)
+            n += (size_t)snprintf(p + n, sizeof(p) - n, "%s%d", k ? "," : "", k);
+        snprintf(layer, sizeof(layer), "{\"lines\":[" LINE("%s") "]}", p);
+        CHECK(SIG_OK(NULL, layer) && sp.lines_count == 1 &&
+                  sp.lines[0].p_points == 64,
+              "a line of 64 points is kept");
+    }
+    CHECK(SIG_OK(NULL, "{\"lines\":[" LINE("0,0,1e999,1") "]}") &&
+              sp.lines_count == 0 && sp.prims_skipped == 1,
+          "a coordinate that overflows to infinity is skipped");
+    /* Finite as a double, past float range: casting it would be undefined.
+     * Unbounded fields (p, x, wrap, pitch, r) take FLT_MAX as their bound. */
+    CHECK(SIG_OK(NULL, "{\"lines\":[" LINE("0,0,1e300,1") "]},"
+                       "{\"rings\":[{\"c\":\"#29e0e6\",\"w\":2,\"x\":-1e300,"
+                       "\"y\":0,\"r\":1}]},"
+                       "{\"texts\":[{\"c\":\"#ffffff\",\"x\":0,\"y\":0,"
+                       "\"pitch\":1e39,\"s\":\"a\"}]},"
+                       "{\"wrap\":1e300},"
+                       "{\"dots\":[{\"c\":\"#ffffff\",\"r\":3.4e38,"
+                       "\"p\":[3.4e38,-3.4e38]}]}") &&
+              sp.lines_count == 0 && sp.rings_count == 0 && sp.texts_count == 0 &&
+              sp.prims_skipped == 3 && sp.layers_skipped == 1 &&
+              sp.layers_count == 4 && sp.dots_count == 1,
+          "numbers past FLT_MAX are skipped; 3.4e38, just inside, is kept");
+    CHECK(SIG_OK(sig_head("gauge", "{\"at\":1e300,\"of\":15}"), "") &&
+              sp.gauge_at == 15 && sp.gauge_clamped,
+          "a huge gauge `at` stays a double and clamps to `of`");
+    CHECK(SIG_OK(NULL, "{\"lines\":[{\"c\":\"#29e0e6\",\"w\":9,\"p\":[0,0,1,1]}]}") &&
+              sp.lines_count == 0 && sp.prims_skipped == 1,
+          "a stroke wider than 8 is skipped");
+    CHECK(SIG_OK(NULL, "{\"lines\":[{\"c\":\"#29e0e6\",\"w\":2,\"glow\":1,"
+                       "\"p\":[0,0,1,1]}]}") &&
+              sp.lines_count == 0 && sp.prims_skipped == 1,
+          "a glow that is not a boolean is skipped");
+    CHECK(SIG_OK(NULL, "{\"rings\":[{\"c\":\"#29e0e6\",\"w\":2,\"x\":0,\"y\":0,"
+                       "\"r\":0}]}") &&
+              sp.rings_count == 0 && sp.prims_skipped == 1,
+          "a ring of radius 0 is skipped");
+    CHECK(SIG_OK(NULL, "{\"dots\":[{\"c\":\"#ffffff\",\"r\":3,\"p\":[0,0,1]}]}") &&
+              sp.dots_count == 0 && sp.prims_skipped == 1,
+          "an odd-length dot list is skipped");
+    CHECK(SIG_OK(NULL, "{\"texts\":[{\"c\":\"#ffffff\",\"x\":0,\"y\":0,"
+                       "\"pitch\":7,\"s\":\"a\"}]}") &&
+              sp.texts_count == 0 && sp.prims_skipped == 1,
+          "a pitch under 8 is skipped");
+    CHECK(SIG_OK(NULL, "{\"rings\":{}}") && sp.prims_skipped == 1 &&
+              sp.layers_count == 1,
+          "a primitive list that is not an array counts once; the layer stays");
+    {
+        char s[2048], layer[2400];
+        memset(s, '0', 257);
+        s[257] = '\0';
+        snprintf(layer, sizeof(layer),
+                 "{\"texts\":[{\"c\":\"#ffffff\",\"x\":0,\"y\":0,\"pitch\":8,"
+                 "\"s\":\"%s\"}]}",
+                 s);
+        CHECK(SIG_OK(NULL, layer) && sp.texts_count == 0 && sp.prims_skipped == 1 &&
+                  sp.text_len == 0,
+              "a 257-character text is skipped, leaving the text pool empty");
+        /* 256 three-byte characters: 768 bytes, within bound. */
+        size_t n = 0;
+        for (int k = 0; k < 256; k++)
+            n += (size_t)snprintf(s + n, sizeof(s) - n, "\xe2\x96\x88");
+        snprintf(layer, sizeof(layer),
+                 "{\"texts\":[{\"c\":\"#ffffff\",\"x\":0,\"y\":0,\"pitch\":8,"
+                 "\"s\":\"%s\"}]}",
+                 s);
+        CHECK(SIG_OK(NULL, layer) && sp.texts_count == 1 &&
+                  sp.texts[0].s_len == 768 && sp.text_len == 769,
+              "256 three-byte characters are kept");
+    }
+    CHECK(SIG_OK(NULL, "{\"at\":1.5,\"rings\":[" RING "]},{\"rings\":[" RING "]}"),
+          "a layer with `at` past 1");
+    CHECK(sp.layers_count == 1 && sp.layers_skipped == 1 && sp.rings_count == 1 &&
+              sp.layers[0].ring_first == 0,
+          "is skipped whole; the next layer's ring is the first in the pool");
+    CHECK(SIG_OK(NULL, "{\"wrap\":10},{\"blink\":0},{\"vx\":\"fast\"},7,{}") &&
+              sp.layers_count == 1 && sp.layers_skipped == 4,
+          "wrap under 64, blink 0, a string vx and a non-object are each skipped");
+    {
+        char layers[4096];
+        size_t n = 0;
+        for (int k = 0; k < 33; k++)
+            n += (size_t)snprintf(layers + n, sizeof(layers) - n, "%s{\"y\":%d}",
+                                  k ? "," : "", k);
+        CHECK(SIG_OK(NULL, layers) && sp.layers_count == 32 && sp.layers_truncated &&
+                  sp.layers[31].y == 31,
+              "33 layers: the rearmost 32 are kept and the record still draws");
+        n = 0;
+        n += (size_t)snprintf(layers + n, sizeof(layers) - n, "{\"rings\":[");
+        for (int k = 0; k < 17; k++)
+            n += (size_t)snprintf(layers + n, sizeof(layers) - n, "%s" RING,
+                                  k ? "," : "");
+        snprintf(layers + n, sizeof(layers) - n, "]}");
+        CHECK(SIG_OK(NULL, layers) && sp.rings_count == 16 && sp.prims_truncated,
+              "17 rings in a layer: the first 16 are kept");
+    }
+
+    /* ---- the 16 KB limit, and the pools it sizes ---- */
+    {
+        /* As dense as numbers get: one-digit coordinates in full dot lists,
+         * filling the record to its limit. Every number must fit the pool. */
+        static char rec[KDASH_SIGNAL_RECORD_MAX + 1];
+        static char layers[KDASH_SIGNAL_RECORD_MAX];
+        char dot[600];
+        size_t dn = (size_t)snprintf(dot, sizeof(dot), "{\"c\":\"#ffffff\",\"r\":1,\"p\":[");
+        for (int k = 0; k < 128; k++)
+            dn += (size_t)snprintf(dot + dn, sizeof(dot) - dn, "%s0", k ? "," : "");
+        dn += (size_t)snprintf(dot + dn, sizeof(dot) - dn, "]}");
+        int want = 0, dots = 0;
+        size_t ln = 0;
+        sig_rec(NULL, "");
+        size_t overhead = strlen(sig_buf) + 64;
+        for (int lay = 0; lay < KDASH_SIGNAL_LAYERS_MAX; lay++) {
+            if (ln + overhead + dn + 16 > KDASH_SIGNAL_RECORD_MAX)
+                break;
+            ln += (size_t)snprintf(layers + ln, sizeof(layers) - ln,
+                                   "%s{\"dots\":[", lay ? "," : "");
+            for (int k = 0; k < KDASH_SIGNAL_PRIMS_MAX; k++) {
+                if (ln + overhead + dn + 4 > KDASH_SIGNAL_RECORD_MAX)
+                    break;
+                ln += (size_t)snprintf(layers + ln, sizeof(layers) - ln, "%s%s",
+                                       k ? "," : "", dot);
+                want += 128;
+                dots++;
+            }
+            ln += (size_t)snprintf(layers + ln, sizeof(layers) - ln, "]}");
+        }
+        snprintf(rec, sizeof(rec), "%s", sig_rec(NULL, layers));
+        size_t rn = strlen(rec);
+        CHECK(rn <= KDASH_SIGNAL_RECORD_MAX,
+              "the dense record is %zu bytes, inside the limit", rn);
+        CHECK(kdash_parse_signal_panel(rec, rn, &sp) && sp.nums_count == want &&
+                  sp.dots_count == dots && sp.prims_skipped == 0,
+              "and all %d of its numbers fit the pool (%d dot lists)", want, dots);
+        CHECK(want <= KDASH_SIGNAL_POOL_NUMS, "the pool bound holds");
+    }
+    {
+        /* Padding with whitespace: the limit is on bytes, not content. */
+        static char rec[KDASH_SIGNAL_RECORD_MAX + 2];
+        sig_rec(NULL, "");
+        size_t n = strlen(sig_buf);
+        memset(rec, ' ', sizeof(rec));
+        memcpy(rec, sig_buf, n);
+        CHECK(kdash_parse_signal_panel(rec, KDASH_SIGNAL_RECORD_MAX, &sp),
+              "a record of exactly 16384 bytes parses");
+        CHECK(!kdash_parse_signal_panel(rec, KDASH_SIGNAL_RECORD_MAX + 1, &sp) &&
+                  sp.ts == 0,
+              "one byte more is rejected and zeroed");
+    }
+
+    CHECK(kdash_signal_points(NULL, 0) == NULL, "points of NULL is NULL");
+    CHECK(strcmp(kdash_signal_text(NULL, NULL), "") == 0, "text of NULL is \"\"");
+    CHECK(!kdash_parse_signal_panel(NULL, 0, &sp) &&
+              !kdash_parse_signal_panel("{}", 2, NULL),
+          "NULL arguments are refused");
+}
+
+#undef RING
+#undef LINE
+#undef SIG_OK
 
 int main(void) {
     /* ---- health ---- */
@@ -2284,6 +2692,8 @@ int main(void) {
 #undef AG_BAR
 #undef AG_HEAD
     }
+
+    test_signal_panel();
 
     return TEST_RESULT();
 }
