@@ -164,6 +164,14 @@ kdash_status_t kdash_calendar(kdash_conn_t *c, kdash_calendar_t *out);
  * caller on a small stack holds it statically. */
 kdash_status_t kdash_agents(kdash_conn_t *c, kdash_agents_t *out);
 
+/* GET kdash:signal:panel -- the-signal's panel in kpidash's footer rotation
+ * (CD-35). One fixed key on the central stem, one round trip. KDASH_ABSENT
+ * means no writer has written it, or it is not schema-valid (or longer than
+ * 16 KB); KDASH_UNAVAIL means the endpoint did not answer. Judge `ts` with
+ * kdash_cadence_stale(); a stale record is drawn still and dim, never blanked.
+ * The struct is ~90 KB, so hold it statically. */
+kdash_status_t kdash_signal_panel(kdash_conn_t *c, kdash_signal_panel_t *out);
+
 /* ---- the claude family --------------------------------------------------
  *
  * These live at their OWN endpoint (CD-7), so they need a handle opened on

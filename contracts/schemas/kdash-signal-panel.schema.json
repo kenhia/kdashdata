@@ -1,0 +1,901 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://github.com/kenhia/kdashdata/contracts/schemas/kdash-signal-panel.schema.json",
+ "title": "kdash signal panel",
+ "description": "Payload of kdash:signal:panel — latest-value TS-OWNED (STRING JSON, no TTL), exactly 3 segments, on central (KDASH_CENTRAL_REDIS). What the-signal's panel in kpidash's footer rotation shows: finished words for the header and the strip, and a `scene` of lines, rings, dots and text that move in a few fixed ways. The writer is the-signal's server on kubsdb; the consumer is kpidash. The reader knows how to draw and never what: the picture changes with the story without a reader release. Freshness is the writer's declared cadence plus the reader's grace (kdash_cadence_stale). Text uses only the characters kpidash's fonts carry. Records are at most 16 KB. The renderer is specified in the-signal's docs/panel.md.",
+ "type": "object",
+ "required": [
+  "ts",
+  "expected_refresh_s",
+  "title",
+  "accent",
+  "act",
+  "waiting",
+  "headline",
+  "gauge",
+  "log",
+  "scene"
+ ],
+ "additionalProperties": true,
+ "properties": {
+  "ts": {
+   "type": "number",
+   "exclusiveMinimum": 0,
+   "maximum": 100000000000,
+   "description": "Unix seconds (float): the instant the record is true for, writer's clock. A run that is stuck stops advancing it."
+  },
+  "expected_refresh_s": {
+   "type": "integer",
+   "minimum": 1,
+   "maximum": 86400,
+   "description": "The longest the writer goes between its own writes, changed or not."
+  },
+  "title": {
+   "type": "string",
+   "maxLength": 40,
+   "description": "Name of the picture. The reader upper-cases it."
+  },
+  "accent": {
+   "type": "string",
+   "pattern": "^#[0-9a-f]{6}$",
+   "description": "Colour of the frame and title."
+  },
+  "act": {
+   "type": "string",
+   "maxLength": 80,
+   "description": "Where in the story this is. May be empty."
+  },
+  "waiting": {
+   "type": "integer",
+   "minimum": 0,
+   "description": "Decisions waiting for the player."
+  },
+  "headline": {
+   "type": "object",
+   "required": [
+    "label",
+    "value",
+    "note"
+   ],
+   "additionalProperties": true,
+   "description": "The one number to read from across the room, already in words. All three are empty when there is none.",
+   "properties": {
+    "label": {
+     "type": "string",
+     "maxLength": 40
+    },
+    "value": {
+     "type": "string",
+     "maxLength": 40
+    },
+    "note": {
+     "type": "string",
+     "maxLength": 80
+    }
+   }
+  },
+  "gauge": {
+   "type": [
+    "object",
+    "null"
+   ],
+   "required": [
+    "at",
+    "of"
+   ],
+   "additionalProperties": true,
+   "description": "A ruler from 0 to `of` with a tick at each whole number, lit up to `at`. `at` <= `of` is a writer obligation the validator cannot check. Null when there is nothing to measure.",
+   "properties": {
+    "at": {
+     "type": "number",
+     "minimum": 0
+    },
+    "of": {
+     "type": "number",
+     "exclusiveMinimum": 0,
+     "maximum": 100
+    }
+   }
+  },
+  "log": {
+   "type": [
+    "object",
+    "null"
+   ],
+   "required": [
+    "kind",
+    "text"
+   ],
+   "additionalProperties": true,
+   "description": "The story's last line. `kind` picks its colour; a kind the reader does not know is drawn muted.",
+   "properties": {
+    "kind": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 15
+    },
+    "text": {
+     "type": "string",
+     "maxLength": 240
+    }
+   }
+  },
+  "scene": {
+   "type": "object",
+   "required": [
+    "id",
+    "redraw_ms",
+    "layers"
+   ],
+   "additionalProperties": true,
+   "properties": {
+    "id": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 31,
+     "description": "Motion starts over when this changes, and only then: the same id with other layers carries on from where it was."
+    },
+    "redraw_ms": {
+     "type": "integer",
+     "minimum": 50,
+     "maximum": 60000,
+     "description": "How often the picture is worth drawing again. The reader may do it less often, never more."
+    },
+    "layers": {
+     "type": "array",
+     "maxItems": 32,
+     "description": "Drawn in order, back to front.",
+     "items": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Things that move together. Coordinates are pixels from the layer's origin, y down, in a box 120 high and as wide as the panel. Every number absent here is 0. Within a layer: lines, then rings, dots, texts.",
+      "properties": {
+       "at": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 1,
+        "description": "The origin as a fraction of the panel's width."
+       },
+       "x": {
+        "type": "number",
+        "description": "Added to the origin."
+       },
+       "y": {
+        "type": "number"
+       },
+       "vx": {
+        "type": "number",
+        "description": "Pixels a second, to the right. Only with `wrap`."
+       },
+       "wrap": {
+        "type": "number",
+        "minimum": 64,
+        "description": "The layer repeats every this many pixels, across the whole width."
+       },
+       "spin": {
+        "type": "number",
+        "description": "Degrees a second about the origin, clockwise. Turns positions; text does not turn."
+       },
+       "blink": {
+        "type": "number",
+        "exclusiveMinimum": 0,
+        "description": "Seconds from lit to lit; not drawn for the second half."
+       },
+       "lines": {
+        "type": "array",
+        "maxItems": 16,
+        "items": {
+         "type": "object",
+         "required": [
+          "c",
+          "w",
+          "p"
+         ],
+         "additionalProperties": true,
+         "properties": {
+          "c": {
+           "type": "string",
+           "pattern": "^#[0-9a-f]{6}$"
+          },
+          "w": {
+           "type": "number",
+           "minimum": 1,
+           "maximum": 8,
+           "description": "Stroke width."
+          },
+          "glow": {
+           "type": "boolean"
+          },
+          "close": {
+           "type": "boolean",
+           "description": "Join the last point to the first."
+          },
+          "p": {
+           "type": "array",
+           "minItems": 4,
+           "maxItems": 128,
+           "items": {
+            "type": "number"
+           },
+           "description": "x, y, x, y, … An odd length is a malformed record the validator cannot catch."
+          }
+         }
+        }
+       },
+       "rings": {
+        "type": "array",
+        "maxItems": 16,
+        "items": {
+         "type": "object",
+         "required": [
+          "c",
+          "w",
+          "x",
+          "y",
+          "r"
+         ],
+         "additionalProperties": true,
+         "properties": {
+          "c": {
+           "type": "string",
+           "pattern": "^#[0-9a-f]{6}$"
+          },
+          "w": {
+           "type": "number",
+           "minimum": 1,
+           "maximum": 8
+          },
+          "glow": {
+           "type": "boolean"
+          },
+          "x": {
+           "type": "number"
+          },
+          "y": {
+           "type": "number"
+          },
+          "r": {
+           "type": "number",
+           "exclusiveMinimum": 0
+          }
+         }
+        }
+       },
+       "dots": {
+        "type": "array",
+        "maxItems": 16,
+        "items": {
+         "type": "object",
+         "required": [
+          "c",
+          "r",
+          "p"
+         ],
+         "additionalProperties": true,
+         "properties": {
+          "c": {
+           "type": "string",
+           "pattern": "^#[0-9a-f]{6}$"
+          },
+          "r": {
+           "type": "number",
+           "exclusiveMinimum": 0
+          },
+          "p": {
+           "type": "array",
+           "minItems": 2,
+           "maxItems": 128,
+           "items": {
+            "type": "number"
+           }
+          }
+         }
+        }
+       },
+       "texts": {
+        "type": "array",
+        "maxItems": 16,
+        "items": {
+         "type": "object",
+         "required": [
+          "c",
+          "x",
+          "y",
+          "pitch",
+          "s"
+         ],
+         "additionalProperties": true,
+         "properties": {
+          "c": {
+           "type": "string",
+           "pattern": "^#[0-9a-f]{6}$"
+          },
+          "x": {
+           "type": "number"
+          },
+          "y": {
+           "type": "number",
+           "description": "Middle of the characters."
+          },
+          "pitch": {
+           "type": "number",
+           "minimum": 8,
+           "description": "Width of a cell. Each character is centred in its own."
+          },
+          "s": {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 256
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "examples": [
+  {
+   "ts": 1797142232.82014,
+   "expected_refresh_s": 15,
+   "title": "Nothing unusual",
+   "accent": "#29e0e6",
+   "act": "ACT 1 · a homelab rack",
+   "waiting": 0,
+   "headline": {
+    "label": "",
+    "value": "",
+    "note": ""
+   },
+   "gauge": null,
+   "log": {
+    "kind": "ai",
+    "text": "Morning. Six projects, all green. Nothing unusual."
+   },
+   "scene": {
+    "id": "quiet",
+    "redraw_ms": 250,
+    "layers": [
+     {
+      "vx": -32,
+      "wrap": 900,
+      "lines": [
+       {
+        "c": "#29e0e6",
+        "w": 2,
+        "glow": true,
+        "p": [
+         0,
+         60,
+         560,
+         60,
+         568,
+         46,
+         578,
+         94,
+         590,
+         14,
+         600,
+         72,
+         608,
+         60,
+         900,
+         60
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "ts": 1797142243.71014,
+   "expected_refresh_s": 15,
+   "title": "The String",
+   "accent": "#ff4fd8",
+   "act": "ACT 1 · a homelab rack",
+   "waiting": 1,
+   "headline": {
+    "label": "FINISHES IN",
+    "value": "15.8 years",
+    "note": "8.00M of 1.00P · 2.00M/s"
+   },
+   "gauge": {
+    "at": 6.9,
+    "of": 15
+   },
+   "log": {
+    "kind": "sys",
+    "text": "Decision waiting: How far in"
+   },
+   "scene": {
+    "id": "string",
+    "redraw_ms": 500,
+    "layers": [
+     {
+      "vx": -32,
+      "wrap": 2048,
+      "texts": [
+       {
+        "c": "#23434c",
+        "x": 0,
+        "y": 12,
+        "pitch": 16,
+        "s": "                                                                1001000010100110100101011001110100001011111101011010101110111000"
+       },
+       {
+        "c": "#7dff6a",
+        "x": 0,
+        "y": 12,
+        "pitch": 16,
+        "s": "0001101111111000111011000000010010011010011111110001111100110001                                                                "
+       },
+       {
+        "c": "#23434c",
+        "x": 0,
+        "y": 36,
+        "pitch": 16,
+        "s": "                                         1010101011110000000000101010101101100011110100010011100110101011                       "
+       },
+       {
+        "c": "#7dff6a",
+        "x": 0,
+        "y": 36,
+        "pitch": 16,
+        "s": "00000010010011010011111110001111100110001                                                                00011011111110001110110"
+       },
+       {
+        "c": "#23434c",
+        "x": 0,
+        "y": 60,
+        "pitch": 16,
+        "s": "                  0001010101011111111010010011011111011111000000100011000011101011                                              "
+       },
+       {
+        "c": "#ff4fd8",
+        "x": 0,
+        "y": 60,
+        "pitch": 16,
+        "s": "110001111100110001                                                                0001101111111000111011000000010010011010011111"
+       },
+       {
+        "c": "#23434c",
+        "x": 0,
+        "y": 84,
+        "pitch": 16,
+        "s": "01000101100000001001010110010101111101110010111111000011011                                                                10100"
+       },
+       {
+        "c": "#7dff6a",
+        "x": 0,
+        "y": 84,
+        "pitch": 16,
+        "s": "                                                           0001101111111000111011000000010010011010011111110001111100110001     "
+       },
+       {
+        "c": "#23434c",
+        "x": 0,
+        "y": 108,
+        "pitch": 16,
+        "s": "111010010000010011010101011001110111                                                                1001010101100100001111010110"
+       },
+       {
+        "c": "#7dff6a",
+        "x": 0,
+        "y": 108,
+        "pitch": 16,
+        "s": "                                    0001101111111000111011000000010010011010011111110001111100110001                            "
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "ts": 1797142276.81014,
+   "expected_refresh_s": 15,
+   "title": "The String",
+   "accent": "#ff4fd8",
+   "act": "ACT 1 · a homelab rack",
+   "waiting": 2,
+   "headline": {
+    "label": "FINISHES IN",
+    "value": "83 min",
+    "note": "355G of 1.00P · 200G/s"
+   },
+   "gauge": {
+    "at": 11.55,
+    "of": 15
+   },
+   "log": {
+    "kind": "ai",
+    "text": "It is on. The estimate just lost most of its zeroes. I had to look away."
+   },
+   "scene": {
+    "id": "sketch",
+    "redraw_ms": 100,
+    "layers": [
+     {
+      "x": 40,
+      "y": 60,
+      "vx": -12,
+      "wrap": 2048,
+      "spin": 20,
+      "lines": [
+       {
+        "c": "#ff9a2e",
+        "w": 2,
+        "glow": true,
+        "close": true,
+        "p": [
+         20,
+         0,
+         0,
+         18,
+         -19,
+         2,
+         -3,
+         -21
+        ]
+       }
+      ]
+     },
+     {
+      "at": 0.5,
+      "y": 60,
+      "blink": 0.8,
+      "rings": [
+       {
+        "c": "#29e0e6",
+        "w": 2,
+        "x": 0,
+        "y": 0,
+        "r": 11
+       }
+      ],
+      "dots": [
+       {
+        "c": "#ffffff",
+        "r": 3,
+        "p": [
+         0,
+         0,
+         30,
+         10
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ],
+ "x-counterexamples": [
+  {
+   "record": {
+    "ts": 1797142232820.14,
+    "expected_refresh_s": 15,
+    "title": "Nothing unusual",
+    "accent": "#29e0e6",
+    "act": "ACT 1 · a homelab rack",
+    "waiting": 0,
+    "headline": {
+     "label": "",
+     "value": "",
+     "note": ""
+    },
+    "gauge": null,
+    "log": {
+     "kind": "ai",
+     "text": "Morning. Six projects, all green. Nothing unusual."
+    },
+    "scene": {
+     "id": "quiet",
+     "redraw_ms": 250,
+     "layers": [
+      {
+       "vx": -32,
+       "wrap": 900,
+       "lines": [
+        {
+         "c": "#29e0e6",
+         "w": 2,
+         "glow": true,
+         "p": [
+          0,
+          60,
+          560,
+          60,
+          568,
+          46,
+          578,
+          94,
+          590,
+          14,
+          600,
+          72,
+          608,
+          60,
+          900,
+          60
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   },
+   "why": "`ts` in milliseconds would read as clock skew and so as fresh for ever"
+  },
+  {
+   "record": {
+    "ts": 1797142232.82014,
+    "title": "Nothing unusual",
+    "accent": "#29e0e6",
+    "act": "ACT 1 · a homelab rack",
+    "waiting": 0,
+    "headline": {
+     "label": "",
+     "value": "",
+     "note": ""
+    },
+    "gauge": null,
+    "log": {
+     "kind": "ai",
+     "text": "Morning. Six projects, all green. Nothing unusual."
+    },
+    "scene": {
+     "id": "quiet",
+     "redraw_ms": 250,
+     "layers": [
+      {
+       "vx": -32,
+       "wrap": 900,
+       "lines": [
+        {
+         "c": "#29e0e6",
+         "w": 2,
+         "glow": true,
+         "p": [
+          0,
+          60,
+          560,
+          60,
+          568,
+          46,
+          578,
+          94,
+          590,
+          14,
+          600,
+          72,
+          608,
+          60,
+          900,
+          60
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   },
+   "why": "`expected_refresh_s` absent: without the writer's cadence the record cannot be judged stale"
+  },
+  {
+   "record": {
+    "ts": 1797142232.82014,
+    "expected_refresh_s": 15,
+    "title": "Nothing unusual",
+    "accent": "#29e0e6",
+    "act": "ACT 1 · a homelab rack",
+    "waiting": true,
+    "headline": {
+     "label": "",
+     "value": "",
+     "note": ""
+    },
+    "gauge": null,
+    "log": {
+     "kind": "ai",
+     "text": "Morning. Six projects, all green. Nothing unusual."
+    },
+    "scene": {
+     "id": "quiet",
+     "redraw_ms": 250,
+     "layers": [
+      {
+       "vx": -32,
+       "wrap": 900,
+       "lines": [
+        {
+         "c": "#29e0e6",
+         "w": 2,
+         "glow": true,
+         "p": [
+          0,
+          60,
+          560,
+          60,
+          568,
+          46,
+          578,
+          94,
+          590,
+          14,
+          600,
+          72,
+          608,
+          60,
+          900,
+          60
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   },
+   "why": "`waiting` is a count, not a flag"
+  },
+  {
+   "record": {
+    "ts": 1797142232.82014,
+    "expected_refresh_s": 15,
+    "title": "Nothing unusual",
+    "accent": "cyan",
+    "act": "ACT 1 · a homelab rack",
+    "waiting": 0,
+    "headline": {
+     "label": "",
+     "value": "",
+     "note": ""
+    },
+    "gauge": null,
+    "log": {
+     "kind": "ai",
+     "text": "Morning. Six projects, all green. Nothing unusual."
+    },
+    "scene": {
+     "id": "quiet",
+     "redraw_ms": 250,
+     "layers": [
+      {
+       "vx": -32,
+       "wrap": 900,
+       "lines": [
+        {
+         "c": "#29e0e6",
+         "w": 2,
+         "glow": true,
+         "p": [
+          0,
+          60,
+          560,
+          60,
+          568,
+          46,
+          578,
+          94,
+          590,
+          14,
+          600,
+          72,
+          608,
+          60,
+          900,
+          60
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   },
+   "why": "colours are #rrggbb in lower case; names would need a table in the reader"
+  },
+  {
+   "record": {
+    "ts": 1797142232.82014,
+    "expected_refresh_s": 15,
+    "title": "Nothing unusual",
+    "accent": "#29e0e6",
+    "act": "ACT 1 · a homelab rack",
+    "waiting": 0,
+    "headline": {
+     "label": "",
+     "value": "",
+     "note": ""
+    },
+    "gauge": null,
+    "log": {
+     "kind": "ai",
+     "text": "Morning. Six projects, all green. Nothing unusual."
+    },
+    "scene": {
+     "id": "quiet",
+     "redraw_ms": 250,
+     "layers": [
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {}
+     ]
+    }
+   },
+   "why": "33 layers: the reader's arrays are fixed, and the limit is 32"
+  },
+  {
+   "record": {
+    "ts": 1797142232.82014,
+    "expected_refresh_s": 15,
+    "title": "Nothing unusual",
+    "accent": "#29e0e6",
+    "act": "ACT 1 · a homelab rack",
+    "waiting": 0,
+    "headline": {
+     "label": "",
+     "value": "",
+     "note": ""
+    },
+    "gauge": null,
+    "log": {
+     "kind": "ai",
+     "text": "Morning. Six projects, all green. Nothing unusual."
+    },
+    "scene": {
+     "id": "quiet",
+     "redraw_ms": 250,
+     "layers": [
+      {
+       "vx": -32,
+       "wrap": 900,
+       "lines": [
+        {
+         "c": "#29e0e6",
+         "w": 2,
+         "glow": true,
+         "p": [
+          1
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   },
+   "why": "one number is not a point, and a line needs two points"
+  }
+ ]
+}

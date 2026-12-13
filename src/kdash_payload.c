@@ -1953,3 +1953,317 @@ double kdash_agents_bar_end(const kdash_agents_t *a, const kdash_agent_bar_t *b,
                ? end
                : n;
 }
+
+/* ---- kdash:signal:panel (CD-35) ------------------------------------------ */
+
+/* A UTF-8 string of min_chars..max_chars characters, copied whole. The
+ * buffer is sized for max_chars of 4 bytes, so the byte check only guards a
+ * malformed (over-long) encoding. */
+static bool sig_str(const cJSON *root, const char *field, size_t min_chars,
+                    size_t max_chars, char *out, size_t outsz) {
+    const cJSON *o = cJSON_GetObjectItemCaseSensitive(root, field);
+    if (!cJSON_IsString(o) || !o->valuestring)
+        return false;
+    size_t n = strlen(o->valuestring), count = 0;
+    for (size_t i = 0; i < n; i++)
+        if (((unsigned char)o->valuestring[i] & 0xC0) != 0x80)
+            count++;
+    if (count < min_chars || count > max_chars || n + 1 > outsz)
+        return false;
+    memcpy(out, o->valuestring, n + 1);
+    return true;
+}
+
+/* `#rrggbb`, lower case only: the schema's pattern. */
+static bool sig_color(const cJSON *root, const char *field, uint32_t *out) {
+    const cJSON *o = cJSON_GetObjectItemCaseSensitive(root, field);
+    if (!cJSON_IsString(o) || !o->valuestring)
+        return false;
+    const char *s = o->valuestring;
+    if (strlen(s) != 7)
+        return false;
+    for (int i = 1; i < 7; i++)
+        if (s[i] >= 'A' && s[i] <= 'F')
+            return false;
+    return parse_hex_color(s, out);
+}
+
+/* A finite number in [lo, hi]; `lo_open` makes the lower bound exclusive.
+ * Absent is `absent_ok` (and *out 0): the contract's "every number absent
+ * here is 0". */
+static bool sig_num(const cJSON *root, const char *field, bool absent_ok,
+                    double lo, bool lo_open, double hi, float *out) {
+    const cJSON *o = cJSON_GetObjectItemCaseSensitive(root, field);
+    if (!o) {
+        *out = 0;
+        return absent_ok;
+    }
+    if (!cJSON_IsNumber(o))
+        return false;
+    double v = o->valuedouble;
+    if (!isfinite(v) || v > hi || (lo_open ? !(v > lo) : !(v >= lo)))
+        return false;
+    *out = (float)v;
+    return true;
+}
+
+/* An optional boolean: absent is false; present must be a boolean. */
+static bool sig_opt_bool(const cJSON *root, const char *field, bool *out) {
+    const cJSON *o = cJSON_GetObjectItemCaseSensitive(root, field);
+    if (!o) {
+        *out = false;
+        return true;
+    }
+    return req_bool(root, field, out);
+}
+
+/* `p`: an EVEN count of min..KDASH_SIGNAL_NUMS_MAX finite numbers, appended to
+ * the number pool. Nothing is committed unless the whole array is good. */
+static bool sig_points(const cJSON *item, int min, kdash_signal_panel_t *out,
+                       uint16_t *first, uint16_t *points) {
+    const cJSON *arr = cJSON_GetObjectItemCaseSensitive(item, "p");
+    if (!cJSON_IsArray(arr))
+        return false;
+    int n = cJSON_GetArraySize(arr);
+    if (n < min || n > KDASH_SIGNAL_NUMS_MAX || (n & 1) ||
+        out->nums_count + n > KDASH_SIGNAL_POOL_NUMS)
+        return false;
+    int i = 0;
+    const cJSON *v = NULL;
+    cJSON_ArrayForEach(v, arr) {
+        if (!cJSON_IsNumber(v) || !isfinite(v->valuedouble))
+            return false;
+        out->nums[out->nums_count + i++] = (float)v->valuedouble;
+    }
+    *first = (uint16_t)out->nums_count;
+    *points = (uint16_t)(n / 2);
+    out->nums_count += n;
+    return true;
+}
+
+static bool sig_take_line(const cJSON *it, kdash_signal_panel_t *out,
+                          kdash_signal_line_t *l) {
+    memset(l, 0, sizeof(*l));
+    return cJSON_IsObject(it) && sig_color(it, "c", &l->c) &&
+           sig_num(it, "w", false, 1, false, 8, &l->w) &&
+           sig_opt_bool(it, "glow", &l->glow) &&
+           sig_opt_bool(it, "close", &l->close) &&
+           sig_points(it, 4, out, &l->p_first, &l->p_points);
+}
+
+static bool sig_take_ring(const cJSON *it, kdash_signal_ring_t *r) {
+    memset(r, 0, sizeof(*r));
+    return cJSON_IsObject(it) && sig_color(it, "c", &r->c) &&
+           sig_num(it, "w", false, 1, false, 8, &r->w) &&
+           sig_num(it, "x", false, -INFINITY, false, INFINITY, &r->x) &&
+           sig_num(it, "y", false, -INFINITY, false, INFINITY, &r->y) &&
+           sig_num(it, "r", false, 0, true, INFINITY, &r->r) &&
+           sig_opt_bool(it, "glow", &r->glow);
+}
+
+static bool sig_take_dot(const cJSON *it, kdash_signal_panel_t *out,
+                         kdash_signal_dot_t *d) {
+    memset(d, 0, sizeof(*d));
+    return cJSON_IsObject(it) && sig_color(it, "c", &d->c) &&
+           sig_num(it, "r", false, 0, true, INFINITY, &d->r) &&
+           sig_points(it, 2, out, &d->p_first, &d->p_points);
+}
+
+static bool sig_take_text(const cJSON *it, kdash_signal_panel_t *out,
+                          kdash_signal_text_t *t) {
+    memset(t, 0, sizeof(*t));
+    if (!cJSON_IsObject(it) || !sig_color(it, "c", &t->c) ||
+        !sig_num(it, "x", false, -INFINITY, false, INFINITY, &t->x) ||
+        !sig_num(it, "y", false, -INFINITY, false, INFINITY, &t->y) ||
+        !sig_num(it, "pitch", false, 8, false, INFINITY, &t->pitch))
+        return false;
+    size_t room = (size_t)(KDASH_SIGNAL_POOL_TEXT - out->text_len);
+    char *dst = out->text + out->text_len;
+    if (!sig_str(it, "s", 1, KDASH_SIGNAL_TEXT_CHARS, dst, room))
+        return false;
+    size_t n = strlen(dst);
+    t->s_off = (uint16_t)out->text_len;
+    t->s_len = (uint16_t)n;
+    out->text_len += (int)n + 1;
+    return true;
+}
+
+/* One kind of primitive in one layer. Absent is none. Not an array is one
+ * skip. Past the per-layer cap the first 16 are kept. A rejected primitive
+ * leaves the pools as they were: sig_points and sig_take_text commit last. */
+enum sig_kind { SIG_LINE, SIG_RING, SIG_DOT, SIG_TEXT };
+
+static void sig_take_prims(const cJSON *layer, const char *field,
+                           enum sig_kind kind, kdash_signal_panel_t *out,
+                           uint16_t *first, uint16_t *count) {
+    int *pool_count = kind == SIG_LINE   ? &out->lines_count
+                      : kind == SIG_RING ? &out->rings_count
+                      : kind == SIG_DOT  ? &out->dots_count
+                                         : &out->texts_count;
+    *first = (uint16_t)*pool_count;
+    *count = 0;
+    const cJSON *arr = cJSON_GetObjectItemCaseSensitive(layer, field);
+    if (!arr)
+        return;
+    if (!cJSON_IsArray(arr)) {
+        out->prims_skipped++;
+        return;
+    }
+    if (cJSON_GetArraySize(arr) > KDASH_SIGNAL_PRIMS_MAX)
+        out->prims_truncated = true;
+    const cJSON *it = NULL;
+    cJSON_ArrayForEach(it, arr) {
+        if (*count >= KDASH_SIGNAL_PRIMS_MAX ||
+            *pool_count >= KDASH_SIGNAL_POOL_PRIMS)
+            break;
+        int nums0 = out->nums_count, text0 = out->text_len;
+        int k = *pool_count;
+        bool ok;
+        switch (kind) {
+        case SIG_LINE: ok = sig_take_line(it, out, &out->lines[k]); break;
+        case SIG_RING: ok = sig_take_ring(it, &out->rings[k]); break;
+        case SIG_DOT:  ok = sig_take_dot(it, out, &out->dots[k]); break;
+        default:       ok = sig_take_text(it, out, &out->texts[k]); break;
+        }
+        if (ok) {
+            (*pool_count)++;
+            (*count)++;
+        } else {
+            out->nums_count = nums0;
+            out->text_len = text0;
+            out->prims_skipped++;
+        }
+    }
+}
+
+static bool sig_take_layer(const cJSON *it, kdash_signal_panel_t *out,
+                           kdash_signal_layer_t *ly) {
+    memset(ly, 0, sizeof(*ly));
+    if (!cJSON_IsObject(it) ||
+        !sig_num(it, "at", true, 0, false, 1, &ly->at) ||
+        !sig_num(it, "x", true, -INFINITY, false, INFINITY, &ly->x) ||
+        !sig_num(it, "y", true, -INFINITY, false, INFINITY, &ly->y) ||
+        !sig_num(it, "vx", true, -INFINITY, false, INFINITY, &ly->vx) ||
+        !sig_num(it, "wrap", true, 64, false, INFINITY, &ly->wrap) ||
+        !sig_num(it, "spin", true, -INFINITY, false, INFINITY, &ly->spin) ||
+        !sig_num(it, "blink", true, 0, true, INFINITY, &ly->blink))
+        return false;
+    sig_take_prims(it, "lines", SIG_LINE, out, &ly->line_first, &ly->line_count);
+    sig_take_prims(it, "rings", SIG_RING, out, &ly->ring_first, &ly->ring_count);
+    sig_take_prims(it, "dots", SIG_DOT, out, &ly->dot_first, &ly->dot_count);
+    sig_take_prims(it, "texts", SIG_TEXT, out, &ly->text_first, &ly->text_count);
+    return true;
+}
+
+static bool sig_headline(const cJSON *root, kdash_signal_panel_t *out) {
+    const cJSON *h = cJSON_GetObjectItemCaseSensitive(root, "headline");
+    return cJSON_IsObject(h) &&
+           sig_str(h, "label", 0, 40, out->headline_label,
+                   sizeof(out->headline_label)) &&
+           sig_str(h, "value", 0, 40, out->headline_value,
+                   sizeof(out->headline_value)) &&
+           sig_str(h, "note", 0, 80, out->headline_note,
+                   sizeof(out->headline_note));
+}
+
+static bool sig_gauge(const cJSON *root, kdash_signal_panel_t *out) {
+    const cJSON *g = cJSON_GetObjectItemCaseSensitive(root, "gauge");
+    if (cJSON_IsNull(g))
+        return true;
+    float at, of;
+    if (!cJSON_IsObject(g) || !sig_num(g, "at", false, 0, false, INFINITY, &at) ||
+        !sig_num(g, "of", false, 0, true, 100, &of))
+        return false;
+    /* Re-read as doubles: the float was only the range check. */
+    out->gauge_at = cJSON_GetObjectItemCaseSensitive(g, "at")->valuedouble;
+    out->gauge_of = cJSON_GetObjectItemCaseSensitive(g, "of")->valuedouble;
+    if (out->gauge_at > out->gauge_of) {
+        out->gauge_at = out->gauge_of;
+        out->gauge_clamped = true;
+    }
+    out->has_gauge = true;
+    return true;
+}
+
+static bool sig_log(const cJSON *root, kdash_signal_panel_t *out) {
+    const cJSON *l = cJSON_GetObjectItemCaseSensitive(root, "log");
+    if (cJSON_IsNull(l))
+        return true;
+    if (!cJSON_IsObject(l) ||
+        !sig_str(l, "kind", 1, 15, out->log_kind, sizeof(out->log_kind)) ||
+        !sig_str(l, "text", 0, 240, out->log_text, sizeof(out->log_text)))
+        return false;
+    out->has_log = true;
+    return true;
+}
+
+static bool sig_scene(const cJSON *root, kdash_signal_panel_t *out) {
+    const cJSON *s = cJSON_GetObjectItemCaseSensitive(root, "scene");
+    long long redraw;
+    if (!cJSON_IsObject(s) ||
+        !sig_str(s, "id", 1, 31, out->scene_id, sizeof(out->scene_id)) ||
+        !whole(cJSON_GetObjectItemCaseSensitive(s, "redraw_ms"), 50, 60000,
+               &redraw))
+        return false;
+    out->redraw_ms = (int)redraw;
+    const cJSON *arr = cJSON_GetObjectItemCaseSensitive(s, "layers");
+    if (!cJSON_IsArray(arr))
+        return false;
+    if (cJSON_GetArraySize(arr) > KDASH_SIGNAL_LAYERS_MAX)
+        out->layers_truncated = true;
+    const cJSON *it = NULL;
+    cJSON_ArrayForEach(it, arr) {
+        if (out->layers_count >= KDASH_SIGNAL_LAYERS_MAX)
+            break;
+        /* A skipped layer may have committed nothing: its motion fields are
+         * all checked before its primitives are taken. */
+        if (sig_take_layer(it, out, &out->layers[out->layers_count]))
+            out->layers_count++;
+        else
+            out->layers_skipped++;
+    }
+    return true;
+}
+
+bool kdash_parse_signal_panel(const char *json, size_t len,
+                              kdash_signal_panel_t *out) {
+    if (!out)
+        return false;
+    memset(out, 0, sizeof(*out));
+    if (len > KDASH_SIGNAL_RECORD_MAX)
+        return false;
+
+    cJSON *root = parse_object(json, len);
+    if (!root)
+        return false;
+
+    long long waiting;
+    bool ok = req_status_head(root, &out->ts, &out->expected_refresh_s) &&
+              sig_str(root, "title", 0, 40, out->title, sizeof(out->title)) &&
+              sig_color(root, "accent", &out->accent) &&
+              sig_str(root, "act", 0, 80, out->act, sizeof(out->act)) &&
+              whole(cJSON_GetObjectItemCaseSensitive(root, "waiting"), 0,
+                    INT_MAX, &waiting) &&
+              sig_headline(root, out) && sig_gauge(root, out) &&
+              sig_log(root, out) && sig_scene(root, out);
+    if (ok)
+        out->waiting = (int)waiting;
+    else
+        memset(out, 0, sizeof(*out));
+    cJSON_Delete(root);
+    return ok;
+}
+
+const float *kdash_signal_points(const kdash_signal_panel_t *p,
+                                 uint16_t p_first) {
+    if (!p || p_first >= KDASH_SIGNAL_POOL_NUMS)
+        return NULL;
+    return p->nums + p_first;
+}
+
+const char *kdash_signal_text(const kdash_signal_panel_t *p,
+                              const kdash_signal_text_t *t) {
+    if (!p || !t || t->s_off >= KDASH_SIGNAL_POOL_TEXT)
+        return "";
+    return p->text + t->s_off;
+}

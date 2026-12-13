@@ -991,4 +991,166 @@ const char *kdash_agent_provider_str(kdash_agent_provider_t p);
 double kdash_agents_bar_end(const kdash_agents_t *a, const kdash_agent_bar_t *b,
                             long long now);
 
+/* ---- kdash:signal:panel (CD-35) -----------------------------------------
+ *
+ * the-signal's panel in kpidash's footer rotation: finished words (header,
+ * headline, ruler, log line) and a `scene` of lines, rings, dots and texts in
+ * layers that drift, repeat, turn and blink. The reader knows how to draw and
+ * never what; the renderer is specified in the-signal's docs/panel.md.
+ * NOT the same feed as kdash:panel:{host}, which is a display-control command.
+ *
+ * Freshness is ts-first, judged with kdash_cadence_stale() on the record's own
+ * `expected_refresh_s` (CD-28's rule); a stale record is drawn still and dim.
+ *
+ * Storage is one fixed struct, no allocation: the scene's primitives and their
+ * coordinates live in pools sized from the contract's 16 KB record limit,
+ * which the parser enforces, so a record the contract allows always fits. A
+ * layer names its primitives as [first, first + count) ranges into the pools,
+ * and a primitive names its coordinates or characters the same way. The
+ * struct is about 90 KB (exact figure in docs/architecture.md, CD-35), so hold
+ * it statically. */
+
+#define KDASH_SIGNAL_RECORD_MAX 16384 /* bytes; a longer record is rejected   */
+#define KDASH_SIGNAL_LAYERS_MAX 32    /* the schema's maxItems on `layers`    */
+#define KDASH_SIGNAL_PRIMS_MAX  16    /* of each kind, per layer              */
+#define KDASH_SIGNAL_NUMS_MAX   128   /* numbers in one `p`: 64 points        */
+#define KDASH_SIGNAL_TEXT_CHARS 256   /* characters in one text's `s`         */
+
+/* The pools. Primitives: every layer at every cap. Numbers: each takes at
+ * least two bytes of JSON ("0,"), so a 16 KB record cannot carry more. Text:
+ * a decoded JSON string is never longer than its encoding, plus one NUL per
+ * text. */
+#define KDASH_SIGNAL_POOL_PRIMS (KDASH_SIGNAL_LAYERS_MAX * KDASH_SIGNAL_PRIMS_MAX)
+#define KDASH_SIGNAL_POOL_NUMS  (KDASH_SIGNAL_RECORD_MAX / 2)
+#define KDASH_SIGNAL_POOL_TEXT  (KDASH_SIGNAL_RECORD_MAX + KDASH_SIGNAL_POOL_PRIMS)
+
+/* String bounds are in CHARACTERS on the wire; buffers hold that many UTF-8
+ * characters of up to 4 bytes each, plus the NUL. */
+#define KDASH_SIGNAL_SHORT_MAX (40 * 4 + 1)  /* title, headline label/value */
+#define KDASH_SIGNAL_LONG_MAX  (80 * 4 + 1)  /* act, headline note          */
+#define KDASH_SIGNAL_KIND_MAX  (15 * 4 + 1)  /* log kind                    */
+#define KDASH_SIGNAL_LOG_MAX   (240 * 4 + 1) /* log text                    */
+#define KDASH_SIGNAL_ID_MAX    (31 * 4 + 1)  /* scene id                    */
+
+typedef struct {
+    uint32_t c;     /* 0xRRGGBB */
+    float w;        /* stroke width, 1..8 */
+    bool glow;
+    bool close;     /* join the last point to the first */
+    uint16_t p_first; /* index into nums: x0, y0, x1, y1, ... */
+    uint16_t p_points; /* POINTS (pairs), 2..64 */
+} kdash_signal_line_t;
+
+typedef struct {
+    uint32_t c;
+    float w, x, y, r; /* w 1..8, r > 0 */
+    bool glow;
+} kdash_signal_ring_t;
+
+typedef struct {
+    uint32_t c;
+    float r;           /* > 0 */
+    uint16_t p_first;  /* index into nums */
+    uint16_t p_points; /* 1..64 */
+} kdash_signal_dot_t;
+
+typedef struct {
+    uint32_t c;
+    float x, y;     /* y is the middle of the characters */
+    float pitch;    /* cell width, >= 8; each character centred in its own */
+    uint16_t s_off; /* index into text: NUL-terminated UTF-8, 1..256 chars */
+    uint16_t s_len; /* bytes, not counting the NUL */
+} kdash_signal_text_t;
+
+typedef struct {
+    /* Absent on the wire is 0, as the contract says. */
+    float at;    /* origin as a fraction of the panel width, 0..1 */
+    float x, y;  /* added to the origin */
+    float vx;    /* px/s to the right; meaningful only with wrap */
+    float wrap;  /* 0 = none, else >= 64: the layer repeats every this many px */
+    float spin;  /* deg/s clockwise about the origin; text does not turn */
+    float blink; /* 0 = none, else seconds from lit to lit */
+    /* Draw in this order: lines, rings, dots, texts. Ranges into the pools. */
+    uint16_t line_first, line_count;
+    uint16_t ring_first, ring_count;
+    uint16_t dot_first, dot_count;
+    uint16_t text_first, text_count;
+} kdash_signal_layer_t;
+
+typedef struct {
+    double ts;                 /* required, positive */
+    double expected_refresh_s; /* required, 1..86400 */
+
+    char title[KDASH_SIGNAL_SHORT_MAX]; /* the reader upper-cases it */
+    uint32_t accent;                    /* 0xRRGGBB */
+    char act[KDASH_SIGNAL_LONG_MAX];    /* may be "" */
+    int waiting;                        /* decisions waiting, >= 0 */
+
+    /* All three "" when there is no headline. */
+    char headline_label[KDASH_SIGNAL_SHORT_MAX];
+    char headline_value[KDASH_SIGNAL_SHORT_MAX];
+    char headline_note[KDASH_SIGNAL_LONG_MAX];
+
+    /* `gauge` null on the wire: has_gauge false and both 0. gauge_at is
+     * clamped to gauge_of -- `at <= of` is a writer obligation the validator
+     * cannot check, and the reader does not draw past the ruler's end. */
+    bool has_gauge;
+    bool gauge_clamped; /* the writer sent at > of */
+    double gauge_at, gauge_of;
+
+    /* `log` null on the wire: has_log false and both "". An unknown kind is
+     * drawn muted; the parser does not judge it. */
+    bool has_log;
+    char log_kind[KDASH_SIGNAL_KIND_MAX];
+    char log_text[KDASH_SIGNAL_LOG_MAX];
+
+    char scene_id[KDASH_SIGNAL_ID_MAX]; /* motion restarts when this changes */
+    int redraw_ms;                      /* 50..60000; draw no more often     */
+
+    /* Back to front, as the writer sent them. */
+    kdash_signal_layer_t layers[KDASH_SIGNAL_LAYERS_MAX];
+    int  layers_count;
+    int  layers_skipped;   /* not an object, or a malformed motion field   */
+    bool layers_truncated; /* the FIRST (rearmost) 32 were kept            */
+    int  prims_skipped;    /* malformed primitives, or a primitive list that
+                            * is not an array (counted once)                */
+    bool prims_truncated;  /* some layer sent more than 16 of a kind; the
+                            * first 16 were kept                            */
+
+    kdash_signal_line_t lines[KDASH_SIGNAL_POOL_PRIMS];
+    kdash_signal_ring_t rings[KDASH_SIGNAL_POOL_PRIMS];
+    kdash_signal_dot_t  dots[KDASH_SIGNAL_POOL_PRIMS];
+    kdash_signal_text_t texts[KDASH_SIGNAL_POOL_PRIMS];
+    int lines_count, rings_count, dots_count, texts_count;
+
+    float nums[KDASH_SIGNAL_POOL_NUMS];
+    int   nums_count;
+    char  text[KDASH_SIGNAL_POOL_TEXT];
+    int   text_len;
+} kdash_signal_panel_t;
+
+/* Every top-level field is required, `gauge` and `log` as object-or-null.
+ * A record longer than KDASH_SIGNAL_RECORD_MAX, or with a missing, mistyped
+ * or out-of-bounds top-level field (a string past its character bound
+ * included), is rejected whole: `out` is zeroed and false returned.
+ *
+ * Below `scene.layers` nothing rejects the record. A layer that is not an
+ * object, or whose `at`/`wrap`/`blink`/`x`/`y`/`vx`/`spin` is present but
+ * not a finite number in range, is skipped with everything in it. A
+ * primitive missing a required field, with one out of range, a `p` of the
+ * wrong length or an ODD length (the second writer obligation), or a text
+ * past 256 characters, is skipped. Both are counted. Past the caps the
+ * first entries are kept and the `*_truncated` flags set. */
+bool kdash_parse_signal_panel(const char *json, size_t len,
+                              kdash_signal_panel_t *out);
+
+/* The coordinates of a line or a dot list: p_points pairs of x, y. NULL for a
+ * NULL argument. */
+const float *kdash_signal_points(const kdash_signal_panel_t *p,
+                                 uint16_t p_first);
+
+/* A text primitive's characters, NUL-terminated. "" for a NULL argument. */
+const char *kdash_signal_text(const kdash_signal_panel_t *p,
+                              const kdash_signal_text_t *t);
+
 #endif /* KDASH_PAYLOAD_H */

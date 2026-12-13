@@ -146,6 +146,7 @@ first key arrived with the publisher wrappers in sprint 003.
 | `kdash:klams:status` | latest-value, ts-owned | klams-monitor on kubs0, every 60 s | none | [klams-status](schemas/kdash-klams-status.schema.json) — **v1** |
 | `kdash:calendar` | latest-value, ts-owned | korg's `korg-calendar` timer on kai, on change and at least hourly | none | [calendar](schemas/kdash-calendar.schema.json) — **v1** |
 | `kdash:agents` | latest-value, ts-owned | ksitrep on kai, every 60 s (not yet — see below) | none | [agents](schemas/kdash-agents.schema.json) — **v1** |
+| `kdash:signal:panel` | latest-value, ts-owned | the-signal's server on kubsdb, within 2 s of a change and at least every 15 s | none | [signal-panel](schemas/kdash-signal-panel.schema.json) — **v1** |
 
 `selftest` is a publish canary, not a dashboard feed: running it from a host
 proves that host's whole publish path — khlenv discovery, `REDISCLI_AUTH`, key
@@ -878,6 +879,53 @@ characters, as the schema counts, and held in a 128-byte buffer. The record
 is about 34 KB in C (21 KB before `waits`), so a card holds it statically. **Writer**: ksitrep on kai
 (korg:4697, not yet built), every 60 s, through
 `kdash-pub set kdash:agents '<json>'`. `kdash` is already in both allowlists.
+
+### `kdash:signal:panel` — the-signal's panel in kpidash's footer rotation (sprint 036)
+
+kdashdata WI 5402, in program korg:5409. **v1, field names pinned** (CD-35):
+a breaking change is `kdash:signal:v2:panel`. One fixed key, three segments,
+a JSON string with no TTL, so the last picture outlives the writer and is
+drawn dim. **Not** `kdash:panel:{host}`: that one is a display-control
+command (CD-22), and this one is content. Their schemas are
+`kdash-signal-panel` and `kdash-panel`, and the names stay apart.
+
+The record has two halves (CD-35). **The words** — `title`, `accent`, `act`,
+`waiting`, `headline`, `gauge`, `log` — arrive finished, down to "15.8 years",
+and the reader only lays them out. **The picture** is a `scene` of layers,
+drawn back to front; each layer carries lines, rings, dots and texts, drawn
+in that order, and moves in a few fixed ways (`vx` with `wrap`, `spin`,
+`blink`). The reader knows how to draw and never what, so a new act's picture
+needs no reader release. The renderer is specified in the-signal's
+`docs/panel.md`, and its reference renderer is the-signal's
+`sprints/planning/panel-mockup.html`.
+
+- **Limits are contract**: 32 layers, 16 of each primitive per layer, 64
+  points (128 numbers) per `p`, 256 characters per text, and **16 KB per
+  record**. Live records run 0.4 to 5 KB (2.3 KB measured on 2026-12-13).
+- **Two writer obligations the validator cannot check** (CD-24 has no
+  arithmetic): `gauge.at <= gauge.of`, and an **even** length for every `p`.
+  The C reader clamps `at` to `of` (and sets `gauge_clamped`) and skips an
+  odd-length `p`, so a breach is drawn safely rather than trusted.
+- **Text** uses only characters kpidash's fonts carry; the writer's
+  `drawable()` replaces the rest. Colours are `#rrggbb` in lower case.
+
+**Freshness** is ts-first and cadence-declared, CD-28's rule: the writer
+states `expected_refresh_s` (15) and the reader calls `kdash_cadence_stale()`.
+A stale record is drawn still and at 35 %, with NO SIGNAL in the header —
+never blanked.
+
+**C reader**: `kdash_signal_panel()` in `kdash_feed.h`, one GET on the central
+stem, parsed by `kdash_parse_signal_panel()` in `kdash_payload.h` into one
+fixed struct of 90,312 bytes (x86_64 and aarch64), with no allocation. The
+scene's primitives and coordinates live in pools sized from the 16 KB limit,
+which the parser enforces. Every top-level field is required, `gauge` and
+`log` as object-or-null, and a bad one rejects the record. Below
+`scene.layers` nothing rejects: a malformed layer or primitive is skipped and
+counted, and past a cap the first entries are kept with a `*_truncated` flag,
+as for every other counted reader. **Writer**: the-signal's server on kubsdb
+(`server/src/feed.rs`), live since 2026-12-13. It writes Redis itself, not
+through `kdash-pub`, so no allowlist refuses it either way; `kdash` is in both
+anyway. **Reader**: kpidash's lamp panel (kpidash WI 5405).
 
 ### Provisional: `kdash:korg:*` — korg data for the panels (CD-26, sprint 018)
 
